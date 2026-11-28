@@ -664,7 +664,7 @@
           escapeHtml(entry.message) + '</span>'
         ).join('');
       }
-      if (wasNearBottom || isJobActive(job)) root.scrollTop = root.scrollHeight;
+      if (wasNearBottom) root.scrollTop = root.scrollHeight;
       setOperationControls(job);
       currentJobId = job.id;
     }
@@ -676,7 +676,7 @@
         const response = await fetch('/api/job', { cache: 'no-store' });
         if (!response.ok) throw new Error('Could not read operation status.');
         const result = await response.json();
-        if (result.job?.id !== currentJobId || result.job) renderJob(result.job);
+        renderJob(result.job);
       } catch (error) {
         byId('jobDetail').textContent = error.message;
       } finally {
@@ -799,14 +799,6 @@
       if (accepted) void runAction('/api/stop', {}, 'Stop requested.');
     });
 
-    byId('copySyncButton').addEventListener('click', async () => {
-      try {
-        await navigator.clipboard.writeText('qstudy sync');
-        toast('Copied: qstudy sync');
-      } catch {
-        toast('Run qstudy sync in PowerShell to refresh progress.');
-      }
-    });
     byId('copySyncButton').addEventListener('click', async () => {
       try {
         await navigator.clipboard.writeText('qstudy sync');
