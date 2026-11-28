@@ -109,16 +109,17 @@ function isEmptyAnswer(value) {
 }
 
 function statusOf(record) {
-  const keys = Object.keys(record || {}).map(normalizedKey);
-  const keySet = new Set(keys);
+  const entries = Object.entries(record || {}).map(([key, value]) => [normalizedKey(key), value]);
+  const values = new Map(entries);
   const falseFlags = [
     'completed', 'is_completed', 'solved', 'is_solved', 'passed', 'is_passed',
     'submitted', 'is_submitted', 'answered', 'is_answered', 'executed', 'is_executed'
   ];
-  if (falseFlags.some(key => keySet.has(key) && record[key] === false)) return 'incomplete';
-  if (falseFlags.some(key => keySet.has(key) && (record[key] === true || record[key] === 1))) return 'complete';
-  if (record.completed_at || record.finished_at || record.solved_at || record.submitted_at || record.executed_at) return 'complete';
-  const raw = normalizedKey(record.status ?? record.state ?? record.progress_status);
+  if (falseFlags.some(key => values.get(key) === false || values.get(key) === 0)) return 'incomplete';
+  if (falseFlags.some(key => values.get(key) === true || values.get(key) === 1)) return 'complete';
+  if (values.get('completed_at') || values.get('finished_at') || values.get('solved_at') ||
+      values.get('submitted_at') || values.get('executed_at')) return 'complete';
+  const raw = normalizedKey(values.get('status') ?? values.get('state') ?? values.get('progress_status'));
   if (POSITIVE_STATES.has(raw)) return 'complete';
   if (NEGATIVE_STATES.has(raw)) return 'incomplete';
   return 'unknown';
@@ -492,7 +493,9 @@ export async function verifyAccountCourses(client, user, {
           const totalQuestions = expected ?? numberOrNull(progress?.question_count);
           const assessmentKnown = totalQuestions !== null && correct !== null;
           const assessmentPerfect = assessmentKnown && correct === totalQuestions &&
-            (assessment.observed === 0 || assessment.observedCorrect + assessment.observedIncorrect === assessment.observed);
+            (assessment.observed === 0 ||
+              (assessment.observed === totalQuestions && assessment.observedCorrect === totalQuestions &&
+                assessment.observedIncorrect === 0));
           const assessmentIncomplete = assessmentKnown && correct < totalQuestions;
           const lessonTotals = lessonSummary(lessons);
           const lessonsVerified = lessons.length > 0 && lessons.every(item => item.status === 'complete');
