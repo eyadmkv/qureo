@@ -596,7 +596,7 @@ export async function runQStudy(args = process.argv.slice(2)) {
         }
       } else if (argument === '--help' || argument === '-h') {
         console.log('Usage: qstudy web [--port <number>] [--no-open]');
-        console.log('Starts a read-only dashboard at http://127.0.0.1:4173 by default.');
+        console.log('Starts the local account and solver dashboard at http://127.0.0.1:4173 by default.');
         console.log('The server binds to loopback and reads only local QStudy data.');
         return;
       } else {
