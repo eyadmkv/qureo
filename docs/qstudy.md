@@ -32,6 +32,31 @@ qstudy status
 
 The dashboard reads the local QUREO database and the most recently synced SPRIX curriculum snapshot. It does not make network requests. `qstudy dashboard --refresh` refreshes both sources first. `qstudy status` performs read-only authentication checks against both services.
 
+
+## Local browser dashboard
+
+Start the dashboard with:
+
+```powershell
+qstudy web
+```
+
+QStudy serves the page at `http://127.0.0.1:4173` and opens your default browser. Keep the terminal running while you use it. Press **Ctrl+C** in that terminal to stop the server.
+
+The browser view includes QUREO chapter progress, the saved SPRIX curriculum snapshot, session-file status, cached questions, saved answers, captured study data, the latest QUREO solver checkpoint, and recent CLI commands. It refreshes the local snapshot automatically every ten seconds.
+
+The server binds to `127.0.0.1` and exposes read-only GET endpoints. It does not accept answer submissions, change account progress, or send your local database to a remote service. Session status means the encrypted session file exists; it does not guarantee that the remote service will still accept it.
+
+Options:
+
+```powershell
+qstudy web --port 4180
+qstudy web --no-open
+qstudy web --port 0
+```
+
+Use `--port 0` to let Windows select an available local port. The selected URL is printed in the terminal. The dashboard reads cached data, so run `qstudy sync` in PowerShell when you need to refresh the source data from QUREO and SPRIX.
+
 ## Parallel solving
 
 Run either command:
