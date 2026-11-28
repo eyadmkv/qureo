@@ -309,9 +309,9 @@ program.command('verify')
       onProgress: message => console.log(message)
     });
 
-    console.log('\\nVerification report');
+    console.log('\nVerification report');
     for (const course of report.courses) {
-      console.log('\\n' + course.name + ' (' + course.id + ')');
+      console.log('\n' + course.name + ' (' + course.id + ')');
       console.log('  Chapters: ' + course.chapters.length);
       console.log('  Confirmed complete: ' + course.complete);
       console.log('  Needs repair: ' + course.repairable);
@@ -323,7 +323,7 @@ program.command('verify')
       }
     }
 
-    console.log('\\nTotals: ' + report.totals.complete + ' complete, ' +
+    console.log('\nTotals: ' + report.totals.complete + ' complete, ' +
       report.totals.repairable + ' repairable, ' + report.totals.unverified + ' unverified.');
 
     if (!report.totals.repairable) {
@@ -351,7 +351,7 @@ program.command('verify')
     for (const course of report.courses) {
       const targets = course.chapters.filter(chapter => chapter.status === 'repairable');
       for (const chapter of targets) {
-        console.log('\\nRepairing ' + course.name + ' chapter ' + chapter.sequence + '...');
+        console.log('\nRepairing ' + course.name + ' chapter ' + chapter.sequence + '...');
         try {
           await solveCourse(client, {
             courseId: course.id,
@@ -376,7 +376,7 @@ program.command('verify')
         }
       }
     }
-    console.log('\\nRepair pass finished. Run qureo verify again for a fresh full audit.');
+    console.log('\nRepair pass finished. Run qureo verify again for a fresh full audit.');
   }));
 
 program.command('check')
