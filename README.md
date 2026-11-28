@@ -16,7 +16,7 @@ This project is independent and is not affiliated with, endorsed by, or supporte
 - Export course metadata, lessons and available assessment questions to JSON.
 - Search locally stored questions, public guides and your own answer notes.
 - Run the chapter solver with sequential safeguards, checkpoints and configurable pauses.
-- Audit all account courses with `qureo verify`, then optionally retake chapters whose assessment scores are confirmed incomplete.
+- Audit each accessible QUREO chapter and lesson with `qureo verify`, including exposed exercise state, saved code, execution status and jewel data.
 - View local progress with `dashboard`, `status` and `doctor`.
 - Open a loopback-only browser dashboard with account login/logout, session validation, platform sync, solver controls, dry-run previews and live worker logs.
 - Configure terminal themes, compact dashboard output and PowerShell completion.
@@ -92,7 +92,7 @@ sprix login
 | `qureo progress` | Display cached course progress |
 | `qureo chapter <id>` / `lessons <id>` | Inspect chapter and lesson metadata |
 | `qureo questions <id>` | Fetch and cache available question data |
-| `qureo verify` | Audit all available courses and interactively offer repair for confirmed incomplete chapter assessments; `--dry-run` audits without submissions |
+| `qureo verify` | Inspect each lesson, detected exercise, code solution/execution state and exposed jewel status; only offer safe assessment retakes. `--dry-run` never submits |
 | `qureo export` | Export course, chapter, lesson and assessment data |
 | `qureo search <query>` | Search local questions and answer sources |
 | `qureo answer save ...` | Save a personal answer or solution note |
