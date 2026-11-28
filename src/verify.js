@@ -107,12 +107,14 @@ export async function verifyAccountCourses(client, user, {
         const id = String(chapter.id ?? '');
         if (!id) continue;
         const progress = progressById.get(id) || {};
+        const detailRaw = await client.json('/chapters/' + encodeURIComponent(id)).catch(() => null);
+        const detail = detailRaw?.chapter || detailRaw?.data?.chapter || detailRaw || {};
         const sequence = chapter.seq ?? chapter.sequence ?? id;
         const title = chapter.name || chapter.title || 'Chapter ' + sequence;
-        const expected = numberOrNull(chapter.question_count);
+        const expected = numberOrNull(detail.question_count ?? chapter.question_count ?? progress.question_count);
         const best = numberOrNull(progress.best_correct_count);
         const completed = isCompleted(progress);
-        const testType = chapter.test_type || 'review';
+        const testType = detail.test_type || chapter.test_type || 'review';
         const result = await readAssessmentResult(client, id, testType);
         const correct = result.correctCount ?? best;
         const totalQuestions = expected ?? numberOrNull(progress.question_count);
@@ -143,7 +145,7 @@ export async function verifyAccountCourses(client, user, {
           correct,
           totalQuestions,
           gems: numberOrNull(progress.diamond ?? progress.diamonds ?? progress.gem ?? progress.gems),
-          lessonCount: asArray(chapter.lectures).length,
+          lessonCount: asArray(detail.lectures || chapter.lectures).length,
           resultType: result.type
         };
         audited.push(row);
