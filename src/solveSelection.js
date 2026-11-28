@@ -17,7 +17,8 @@ export function planChapterSelection(chapters, {
   targetChapter = null,
   single = false,
   maxChapters = null,
-  skipCompleted = true
+  skipCompleted = true,
+  forceTarget = false
 } = {}) {
   if (!Array.isArray(chapters) || chapters.length === 0) {
     throw new Error('No chapters are available for this course.');
@@ -53,7 +54,7 @@ export function planChapterSelection(chapters, {
     if (rangeStart < 0) throw new Error(`Chapter ${startSequence} was not found in this course.`);
     if (rangeEnd < 0) throw new Error(`Chapter ${endSequence} was not found in this course.`);
 
-    if (firstUnfinishedIndex >= 0 && firstUnfinishedIndex < rangeStart) {
+    if (!forceTarget && firstUnfinishedIndex >= 0 && firstUnfinishedIndex < rangeStart) {
       const first = chapters[firstUnfinishedIndex];
       throw new Error(
         `Chapter ${first.seq ?? first.sequence ?? first.id} is still unfinished, before the requested range. ` +
@@ -83,7 +84,7 @@ export function planChapterSelection(chapters, {
       if (requestedIndex < 0) {
         throw new Error(`Target chapter "${target}" was not found by chapter sequence or ID.`);
       }
-      if (firstUnfinishedIndex >= 0 && requestedIndex !== firstUnfinishedIndex) {
+      if (!forceTarget && firstUnfinishedIndex >= 0 && requestedIndex !== firstUnfinishedIndex) {
         const first = chapters[firstUnfinishedIndex];
         if (requestedIndex > firstUnfinishedIndex) {
           throw new Error(
