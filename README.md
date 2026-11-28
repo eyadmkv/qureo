@@ -17,7 +17,7 @@ This project is independent and is not affiliated with, endorsed by, or supporte
 - Search locally stored questions, public guides and your own answer notes.
 - Run the chapter solver with sequential safeguards, checkpoints and configurable pauses.
 - View local progress with `dashboard`, `status` and `doctor`.
-- Open a responsive, loopback-only browser dashboard for cached progress, local study data and recent QUREO command history.
+- Open a loopback-only browser dashboard with account login/logout, session validation, platform sync, solver controls, dry-run previews and live worker logs.
 - Configure terminal themes, compact dashboard output and PowerShell completion.
 - Use a standalone `sprix` CLI to import an authenticated browser session, fetch live curriculum and chapter/review/test data, and submit explicitly selected answers or completions.
 - Export all live SPRIX chapter and review question content without a userscript, then build a separate source-backed study bank.
