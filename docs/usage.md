@@ -49,6 +49,20 @@ qureo result 90013
 
 Question retrieval caches question IDs, prompt text and visible choices returned by the API. The result command reads an existing attempt result when QUREO exposes it. It does not create an attempt or call an answer-reveal endpoint.
 
+## Verify lesson and exercise progress
+
+Run a read-only audit across every course QUREO makes available to the account:
+
+```powershell
+qureo verify --dry-run
+```
+
+The verifier reads chapter progress and assessment results, opens each lesson in a hidden Chrome or Edge session, and inspects the lesson page plus its readable API responses. It checks exercise completion fields, saved-answer fields, code-editor state, execution signals and any jewel counts or full-jewel flags exposed by QUREO. An inaccessible course is listed separately and excluded from chapter totals.
+
+A chapter is marked **perfect** only when the assessment, all detected lessons and exercises, and full jewel status are confirmed. A chapter may be marked content-complete when the lesson and assessment data are confirmed but QUREO does not expose enough jewel information. Missing or ambiguous data stays **unverified**. A populated code editor is not considered executed unless QUREO exposes an execution signal.
+
+The audit does not submit answers, run code, complete lessons or reset attempts. When a chapter assessment is confirmed incomplete and every lesson/exercise is verified, `qureo verify` can offer an explicit assessment retake after confirmation. Lesson-level code tasks and jewel-only gaps are reported, but are not sent to the chapter solver because it cannot safely replay those interactions.
+
 ## Export data
 
 ```powershell
