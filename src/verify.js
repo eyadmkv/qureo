@@ -360,6 +360,7 @@ export function analyzeLessonSnapshot({ lessonId, lecturePayload, browserSnapsho
     codeExerciseCount: detectedCodeExercises,
     exercises,
     apiRequestCount: Number(browserSnapshot?.apiRequestCount || 0),
+    blockedMutationCount: Number(browserSnapshot?.blockedMutationCount || 0),
     pageInspected: Boolean(page?.href)
   };
 }
@@ -446,6 +447,7 @@ export async function verifyAccountCourses(client, user, {
     exercises: 0,
     incompleteExercises: 0,
     unverifiedExercises: 0,
+    blockedMutations: 0,
     unavailableCourses: 0
   };
   const selected = courseId ? [available.get(String(courseId))] : [...available.values()];
