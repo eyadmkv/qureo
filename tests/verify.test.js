@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   analyzeLessonSnapshot,
   collectLessonExercises,
+  extractJewelStatus,
   verifyAccountCourses
 } from '../src/verify.js';
 
@@ -94,6 +95,45 @@ test('does not treat populated code as executed without an execution signal', ()
   assert.equal(exercises[0].savedAnswerKnown, true);
   assert.equal(exercises[0].savedAnswerBlank, false);
   assert.equal(exercises[0].status, 'unknown');
+});
+
+test('does not let a completed parent hide an explicitly unrun nested code task', () => {
+  const exercises = collectLessonExercises([{
+    payload: {
+      exercises: [{
+        id: 'js-3',
+        type: 'javascript_code',
+        completed: true,
+        progress: {
+          executed: false,
+          studentCode: 'console.log(3);'
+        }
+      }]
+    }
+  }]);
+
+  assert.equal(exercises.length, 1);
+  assert.equal(exercises[0].status, 'incomplete');
+  assert.equal(exercises[0].issue, 'not_completed');
+});
+
+test('reads exposed jewel count and maximum', () => {
+  const result = extractJewelStatus({
+    jewels_earned: 2,
+    max_jewels: 3
+  }, null);
+
+  assert.equal(result.available, true);
+  assert.equal(result.count, 2);
+  assert.equal(result.maximum, 3);
+  assert.equal(result.perfect, false);
+});
+
+test('recognizes an explicit full-jewel flag', () => {
+  const result = extractJewelStatus({ is_perfect: true }, null);
+
+  assert.equal(result.available, true);
+  assert.equal(result.perfect, true);
 });
 
 test('keeps a visible code editor unverified when QUREO exposes no saved state', () => {
