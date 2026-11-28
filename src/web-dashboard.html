@@ -901,7 +901,7 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
       element.className = 'state ' + (stored ? 'ok' : 'off');
     }
     function progressMarkup(percent, blue = false) {
-      return '<div class="track" role="progressbar" aria-valuenow="' + percentage(percent) + '" aria-valuemin="0" aria-valuemax="100"><div class="fill' + (blue ? ' blue' : '') + '" style="width:' + percentage(percent) + '%"></div></div>';
+      return '<div class="track" role="progressbar" aria-label="Course completion" aria-valuenow="' + percentage(percent) + '" aria-valuemin="0" aria-valuemax="100"><div class="fill' + (blue ? ' blue' : '') + '" style="width:' + percentage(percent) + '%"></div></div>';
     }
     function renderCourses(courses) {
       const root = byId('courseList');
