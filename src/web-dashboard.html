@@ -357,7 +357,14 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
 .solver-flag { display: inline-flex; align-items: center; gap: 7px; color: hsl(var(--ink-soft)); font-size: 11px; cursor: pointer; }
 .solver-flag input { accent-color: hsl(var(--brand)); }
 .solver-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; margin-top: 13px; }
+.target-group { min-width: 0; margin: 0; padding: 0; border: 0; }
+.target-group legend { margin: 0 0 9px; padding: 0; color: hsl(var(--ink-soft)); font-size: 11px; font-weight: 650; }
 .solver-fields .text-input { min-height: 37px; }
+.advanced-options { margin-top: 13px; padding-top: 12px; border-top: 1px solid hsl(var(--line)); }
+.advanced-options summary { width: fit-content; color: hsl(var(--ink-soft)); font-size: 11px; font-weight: 650; cursor: pointer; }
+.advanced-options summary:hover { color: hsl(var(--ink)); }
+.advanced-options summary:focus-visible { outline: 2px solid hsl(var(--brand)); outline-offset: 4px; border-radius: 3px; }
+.advanced-options-body { display: grid; gap: 12px; padding-top: 13px; }
 .solver-bottom {
   display: flex; align-items: center; justify-content: space-between; gap: 14px;
   margin-top: 16px; padding-top: 15px; border-top: 1px solid hsl(var(--line));
@@ -732,39 +739,47 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
                 <span class="panel-note" id="selectedTargets">1 target selected</span>
               </div>
               <p class="solver-intro">QUREO courses run one after another. SPRIX can run at the same time as QUREO.</p>
-              <div class="option-grid">
-                <label class="check-option">
-                  <input type="checkbox" id="targetJavascript" checked>
-                  <span><strong>JavaScript</strong>QUREO course</span>
-                </label>
-                <label class="check-option">
-                  <input type="checkbox" id="targetPython">
-                  <span><strong>Python</strong>QUREO course</span>
-                </label>
-                <label class="check-option">
-                  <input type="checkbox" id="targetSprix">
-                  <span><strong>SPRIX</strong>Financial literacy</span>
-                </label>
-              </div>
+              <fieldset class="target-group">
+                <legend>Courses</legend>
+                <div class="option-grid">
+                  <label class="check-option">
+                    <input type="checkbox" id="targetJavascript" checked>
+                    <span><strong>JavaScript</strong>QUREO course</span>
+                  </label>
+                  <label class="check-option">
+                    <input type="checkbox" id="targetPython">
+                    <span><strong>Python</strong>QUREO course</span>
+                  </label>
+                  <label class="check-option">
+                    <input type="checkbox" id="targetSprix">
+                    <span><strong>SPRIX</strong>Financial literacy</span>
+                  </label>
+                </div>
+              </fieldset>
               <div class="run-warning" id="sprixWarning" hidden>SPRIX’s course-wide workflow may start and submit tests for grading. Review the preview output and selected course scope before starting a real run.</div>
               <div class="solver-flags">
                 <label class="solver-flag"><input type="checkbox" id="singleChapter"> First unfinished chapter only</label>
-                <label class="solver-flag"><input type="checkbox" id="pythonAutoAnswers"> Python guide matching</label>
               </div>
-              <div class="solver-fields">
-                <label class="field">
-                  <span class="field-label">Maximum chapters per course</span>
-                  <input class="text-input" id="maxChapters" type="number" min="1" max="500" step="1" placeholder="No limit">
-                </label>
-                <label class="field">
-                  <span class="field-label">Pause between chapters (sec)</span>
-                  <input class="text-input" id="pauseChapters" type="number" min="0" max="3600" step="0.5" value="0">
-                </label>
-                <label class="field">
-                  <span class="field-label">Pause between answers (sec)</span>
-                  <input class="text-input" id="pauseQuestions" type="number" min="0" max="3600" step="0.5" value="0">
-                </label>
-              </div>
+              <details class="advanced-options">
+                <summary>Advanced options</summary>
+                <div class="advanced-options-body">
+                  <label class="solver-flag"><input type="checkbox" id="pythonAutoAnswers"> Python guide matching</label>
+                  <div class="solver-fields">
+                    <label class="field">
+                      <span class="field-label">Maximum chapters per course</span>
+                      <input class="text-input" id="maxChapters" type="number" min="1" max="500" step="1" placeholder="No limit">
+                    </label>
+                    <label class="field">
+                      <span class="field-label">Pause between chapters (sec)</span>
+                      <input class="text-input" id="pauseChapters" type="number" min="0" max="3600" step="0.5" value="0">
+                    </label>
+                    <label class="field">
+                      <span class="field-label">Pause between answers (sec)</span>
+                      <input class="text-input" id="pauseQuestions" type="number" min="0" max="3600" step="0.5" value="0">
+                    </label>
+                  </div>
+                </div>
+              </details>
               <div class="solver-bottom">
                 <p class="field-note">A real run submits answers and may update course progress. Start with a preview to inspect the selected work.</p>
                 <div class="solver-actions">
