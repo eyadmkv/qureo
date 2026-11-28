@@ -363,6 +363,7 @@ program.command('verify')
     if (report.totals.unavailableCourses) {
       console.log(report.totals.unavailableCourses + ' unavailable course(s) were excluded from the totals.');
     }
+    console.log('Read-only guard blocked ' + report.totals.blockedMutations + ' non-GET lesson-page request(s).');
     if (report.totals.incompleteExercises || report.totals.unverifiedExercises) {
       console.log('Exercise detail: ' + report.totals.incompleteExercises + ' confirmed incomplete and ' +
         report.totals.unverifiedExercises + ' unverified exercise/editor state(s).');
