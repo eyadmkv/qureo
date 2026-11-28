@@ -20,6 +20,7 @@ import { getChapterAssessmentResultPath, solveCourse } from './solver.js';
 import { resolveAccountChapterContext, resolveChapterContext } from './chapterContext.js';
 import { displayCourseName, listSolvableCourses, resolveCourseChoice } from './courseSelection.js';
 import { registerSprixCommands } from './sprix.js';
+import { verifyAccountCourses } from './verify.js';
 
 const program = new Command();
 program
@@ -290,6 +291,92 @@ program.command('me')
     if (totals.errors) {
       console.log(`Progress could not be loaded for ${totals.errors} course(s).`);
     }
+  }));
+
+
+program.command('verify')
+  .description('Audit every available course and optionally repair chapters with confirmed incomplete results')
+  .option('--dry-run', 'Audit only; never submit answers or change progress')
+  .option('--course <id>', 'Audit one course instead of every available course')
+  .action(async options => withClient(async (client, user) => {
+    if (!input.isTTY && !options.dryRun) {
+      throw new Error('qureo verify requires an interactive terminal to confirm repairs. Use --dry-run for a non-interactive audit.');
+    }
+
+    console.log('Inspecting all available QUREO courses...');
+    const report = await verifyAccountCourses(client, user, {
+      courseId: options.course || null,
+      onProgress: message => console.log(message)
+    });
+
+    console.log('\nVerification report');
+    for (const course of report.courses) {
+      console.log('\n' + course.name + ' (' + course.id + ')');
+      console.log('  Chapters: ' + course.chapters.length);
+      console.log('  Confirmed complete: ' + course.complete);
+      console.log('  Needs repair: ' + course.repairable);
+      console.log('  Unverified: ' + course.unverified);
+      for (const chapter of course.chapters) {
+        if (chapter.status !== 'complete') {
+          console.log('  [' + chapter.status.toUpperCase() + '] ' + chapter.sequence + ' | ' + chapter.title + ' | ' + chapter.reason);
+        }
+      }
+    }
+
+    console.log('\nTotals: ' + report.totals.complete + ' complete, ' +
+      report.totals.repairable + ' repairable, ' + report.totals.unverified + ' unverified.');
+
+    if (!report.totals.repairable) {
+      console.log('No chapters with confirmed incomplete assessment results were found.');
+      console.log('QUREO does not expose enough data here to certify every in-lesson editor or jewel condition.');
+      return;
+    }
+    if (options.dryRun) {
+      console.log('Dry run: no repair requests were sent.');
+      return;
+    }
+
+    const rl = readline.createInterface({ input, output });
+    let answer;
+    try {
+      answer = await rl.question('Repair the confirmed incomplete chapters automatically? [y/N] ');
+    } finally {
+      rl.close();
+    }
+    if (!/^(y|yes)$/i.test(answer.trim())) {
+      console.log('Repair cancelled. No progress was changed.');
+      return;
+    }
+
+    for (const course of report.courses) {
+      const targets = course.chapters.filter(chapter => chapter.status === 'repairable');
+      for (const chapter of targets) {
+        console.log('\nRepairing ' + course.name + ' chapter ' + chapter.sequence + '...');
+        try {
+          await solveCourse(client, {
+            courseId: course.id,
+            targetChapter: String(chapter.sequence),
+            single: true,
+            skipCompleted: false,
+            forceTarget: true,
+            resume: false,
+            onProgress: message => console.log('  ' + message)
+          });
+          console.log('  Solver finished. Rechecking live QUREO result...');
+          const refreshed = await verifyAccountCourses(client, user, {
+            courseId: course.id,
+            onProgress: () => {}
+          });
+          const result = refreshed.courses[0]?.chapters.find(item => item.id === chapter.id);
+          console.log(result?.status === 'complete'
+            ? '  VERIFIED: QUREO now reports this chapter complete.'
+            : '  NOT VERIFIED: QUREO still does not confirm a complete result.');
+        } catch (error) {
+          console.log('  FAILED: ' + error.message);
+        }
+      }
+    }
+    console.log('\nRepair pass finished. Run qureo verify again for a fresh full audit.');
   }));
 
 program.command('check')

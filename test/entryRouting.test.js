@@ -17,3 +17,17 @@ test('routes the Python solve shortcut through the CLI entry point', () => {
   assert.match(result.stdout, /Usage: qureo python solve/);
   assert.match(result.stdout, /--single/);
 });
+
+test('routes verify through the CLI entry point', () => {
+  const result = spawnSync(process.execPath, [entryPath, 'verify', '--help'], {
+    encoding: 'utf8',
+    timeout: 10000,
+    env: { ...process.env, NO_COLOR: '1' }
+  });
+
+  assert.equal(result.error, undefined, result.error?.message);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /Usage: qureo verify/);
+  assert.match(result.stdout, /--dry-run/);
+  assert.match(result.stdout, /--course/);
+});

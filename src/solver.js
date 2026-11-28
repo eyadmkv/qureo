@@ -679,6 +679,7 @@ export async function solveCourse(client, {
   maxChapters = null,
   single = false,
   skipCompleted = true,
+  forceTarget = false,
   chapterDelayMs = 0,
   questionDelayMs = 0,
   interactive = false,
@@ -740,7 +741,8 @@ export async function solveCourse(client, {
     targetChapter,
     single,
     maxChapters,
-    skipCompleted
+    skipCompleted,
+    forceTarget
   });
 
   const previousCheckpoint = resume ? readSolveCheckpoint() : null;

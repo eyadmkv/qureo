@@ -75,3 +75,23 @@ test('a completed range produces no work when skip mode is enabled', () => {
   assert.equal(plan.chapters.length, 0);
   assert.match(plan.summary, /no unfinished chapters/i);
 });
+
+test('forceTarget permits an explicit retake of a completed chapter', () => {
+  const plan = planChapterSelection(makeChapters(8), {
+    targetChapter: '3',
+    single: true,
+    skipCompleted: false,
+    forceTarget: true
+  });
+  assert.deepEqual(plan.chapters.map(row => row.chapter.seq), [3]);
+});
+
+test('forceTarget retake does not include earlier unfinished chapters', () => {
+  const plan = planChapterSelection(makeChapters(1), {
+    targetChapter: '4',
+    single: true,
+    skipCompleted: false,
+    forceTarget: true
+  });
+  assert.deepEqual(plan.chapters.map(row => row.chapter.seq), [4]);
+});
