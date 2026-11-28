@@ -118,6 +118,6 @@ test('formats progress bars for complete, partial and empty progress', () => {
 test('qstudy web exposes local dashboard help', () => {
   const result = spawnSync(process.execPath, [entryPath, 'web', '--help'], { encoding: 'utf8' });
   assert.equal(result.status, 0, result.stderr || result.stdout);
-  assert.match(result.stdout, /Usage: qstudy web \\[--port <number>\\] \\[--no-open\\]/);
+  assert.ok(result.stdout.includes('Usage: qstudy web [--port <number>] [--no-open]'));
   assert.match(result.stdout, /read-only dashboard/);
 });
