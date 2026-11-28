@@ -496,7 +496,8 @@ export async function verifyAccountCourses(client, user, {
             (assessment.observed === 0 ||
               (assessment.observed === totalQuestions && assessment.observedCorrect === totalQuestions &&
                 assessment.observedIncorrect === 0));
-          const assessmentIncomplete = assessmentKnown && correct < totalQuestions;
+          const assessmentIncomplete = assessmentKnown && correct < totalQuestions &&
+            (assessment.available || (completed && best !== null));
           const lessonTotals = lessonSummary(lessons);
           const lessonsVerified = lessons.length > 0 && lessons.every(item => item.status === 'complete');
           const confirmedLessonIssues = lessons.some(item => item.status === 'incomplete');
@@ -523,6 +524,9 @@ export async function verifyAccountCourses(client, user, {
           } else if (assessmentPerfect && completed && allContentVerified && jewels.perfect === true) {
             status = 'perfect';
             reason = 'perfect assessment, all lessons and exercises completed, and full jewel status confirmed';
+          } else if (assessmentPerfect && completed && allContentVerified && jewels.perfect === false) {
+            status = 'incomplete';
+            reason = 'assessment and lessons are complete, but QUREO confirms the chapter did not earn its full jewel reward';
           } else if (assessmentPerfect && completed && allContentVerified) {
             status = 'complete';
             reason = 'assessment and all lesson exercises are complete; QUREO did not expose enough jewel data to certify full jewels';
