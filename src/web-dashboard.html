@@ -777,9 +777,13 @@
       }
       if (!dryRun) {
         const names = options.targets.map(target => target === 'javascript' ? 'QUREO JavaScript' : target === 'python' ? 'QUREO Python' : 'SPRIX');
+        const sprixWarning = options.targets.includes('sprix')
+          ? '\n\nSPRIX may start and submit course tests for grading as part of its course-wide workflow.'
+          : '';
         const accepted = window.confirm(
           'Start a real solve for ' + names.join(', ') + '?\n\n' +
-          'This sends answers and may update course progress. Review the target selection before continuing.'
+          'This sends answers and may update course progress. Review the target selection before continuing.' +
+          sprixWarning
         );
         if (!accepted) return;
       }
