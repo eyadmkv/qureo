@@ -104,7 +104,13 @@ function isEmptyAnswer(value) {
   if (value === null || value === undefined) return true;
   if (typeof value === 'string') return value.trim().length === 0;
   if (Array.isArray(value)) return value.length === 0;
-  if (typeof value === 'object') return Object.keys(value).length === 0;
+  if (typeof value === 'object') {
+    const solutionFields = Object.entries(value).filter(([key]) =>
+      ['code', 'answer', 'solution', 'value', 'text', 'content'].includes(normalizedKey(key))
+    );
+    if (solutionFields.length) return solutionFields.every(([, nested]) => isEmptyAnswer(nested));
+    return Object.keys(value).length === 0;
+  }
   return false;
 }
 
@@ -113,7 +119,8 @@ function statusOf(record) {
   const values = new Map(entries);
   const falseFlags = [
     'completed', 'is_completed', 'solved', 'is_solved', 'passed', 'is_passed',
-    'submitted', 'is_submitted', 'answered', 'is_answered', 'executed', 'is_executed'
+    'submitted', 'is_submitted', 'answered', 'is_answered', 'executed', 'is_executed',
+    'correct', 'is_correct'
   ];
   if (falseFlags.some(key => values.get(key) === false || values.get(key) === 0)) return 'incomplete';
   if (falseFlags.some(key => values.get(key) === true || values.get(key) === 1)) return 'complete';
@@ -144,6 +151,16 @@ function savedAnswerState(record, codeExercise) {
   for (const [key, value] of entries) {
     if (SAVED_ANSWER_KEYS.has(key)) {
       return { known: true, blank: isEmptyAnswer(value), field: key };
+    }
+  }
+  for (const [containerKey, container] of entries) {
+    if (!['student', 'user', 'attempt', 'progress', 'submission', 'response', 'student_progress'].includes(containerKey) ||
+        !container || typeof container !== 'object' || Array.isArray(container)) continue;
+    for (const [nestedKey, nestedValue] of Object.entries(container)) {
+      const normalized = normalizedKey(nestedKey);
+      if (['answer', 'answer_code', 'code', 'solution', 'solution_code', 'user_code', 'student_code'].includes(normalized)) {
+        return { known: true, blank: isEmptyAnswer(nestedValue), field: containerKey + '.' + normalized };
+      }
     }
   }
   const studentContext = entries.some(([key, value]) =>
