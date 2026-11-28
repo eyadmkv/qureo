@@ -45,7 +45,22 @@ QStudy serves the page at `http://127.0.0.1:4173` and opens your default browser
 
 The browser view includes QUREO chapter progress, the saved SPRIX curriculum snapshot, session-file status, cached questions, saved answers, captured study data, the latest QUREO solver checkpoint, and recent QUREO CLI commands. It refreshes the local snapshot automatically every ten seconds.
 
-The server binds to `127.0.0.1` and exposes read-only GET endpoints. It does not accept answer submissions, change account progress, or send your local database to a remote service. Session status means the encrypted session file exists; it does not guarantee that the remote service will still accept it.
+### Account controls
+
+- Connect both services with one Student ID / Login ID and password, or connect to either service separately.
+- Log out from QUREO, SPRIX, or both. Local course data and answer banks are kept.
+- Validate saved sessions with read-only requests to each platform.
+- Sync QUREO and SPRIX together or separately.
+
+Passwords are sent directly to the selected platform login endpoint and are not written to disk or operation logs. Successful sessions use the same Windows DPAPI encryption as the CLI. The dashboard reports whether a session file exists; use **Validate sessions** to check whether the service still accepts it.
+
+### Solver controls
+
+Select JavaScript, Python, and/or SPRIX. QUREO targets run sequentially, and SPRIX runs alongside them when selected. You can preview the selected work, run one unfinished chapter, set a chapter limit, configure pauses, and enable Python guide matching.
+
+A real solve requires a separate confirmation in the browser. The SPRIX course solver may submit tests for grading as part of its existing course-wide workflow, so inspect the dry-run output before starting a real run. The operation console shows worker output and task states. **Stop current run** terminates the selected worker process trees. An in-flight request may already have been accepted by the platform when the worker is stopped; sync and inspect progress before retrying.
+
+The server binds to `127.0.0.1`. Mutating actions require a same-origin JSON request from the local dashboard, and the server does not expose the local database or sessions to a remote service. The page itself has no external assets or analytics.
 
 Options:
 
