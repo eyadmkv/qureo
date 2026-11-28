@@ -149,7 +149,7 @@ function isExerciseRecord(value, parentKey) {
 function executionStatusOf(record) {
   const executionFlags = [
     'executed', 'is_executed', 'ran', 'has_run', 'is_run',
-    'execution_completed', 'passed', 'is_passed', 'correct', 'is_correct'
+    'execution_completed', 'completed', 'is_completed', 'passed', 'is_passed', 'correct', 'is_correct'
   ];
   const containers = [record, ...Object.entries(record || {})
     .filter(([key, value]) =>
@@ -224,6 +224,8 @@ export function collectLessonExercises(payloads) {
       const type = String(value.type ?? value.kind ?? value.exercise_type ??
         value.activity_type ?? value.question_type ?? value.content_type ?? '');
       const code = CODE_TYPE.test(type) ||
+        [value.language, value.programming_language, value.editor_type, value.input_type]
+          .some(candidate => CODE_TYPE.test(String(candidate || ''))) ||
         Object.keys(value).some(key => /code_editor|programming_task|student_code|user_code/i.test(key));
       const answer = savedAnswerState(value, code);
       const directStatus = statusOf(value);
