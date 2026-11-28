@@ -356,7 +356,9 @@ program.command('verify')
           await solveCourse(client, {
             courseId: course.id,
             targetChapter: String(chapter.sequence),
+            single: true,
             skipCompleted: false,
+            forceTarget: true,
             resume: false,
             onProgress: message => console.log('  ' + message)
           });
