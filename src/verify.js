@@ -393,7 +393,6 @@ export function extractJewelStatus(...sources) {
   const explicitPerfect = flags.includes(true);
   const explicitNotPerfect = flags.includes(false);
   const numericPerfect = maximum !== null && count !== null ? count >= maximum : null;
-  const numericNotPerfect = maximum !== null && count !== null ? count < maximum : null;
   const signals = [
     ...(explicitPerfect ? [true] : []),
     ...(explicitNotPerfect ? [false] : []),
@@ -401,9 +400,7 @@ export function extractJewelStatus(...sources) {
   ];
   const perfect = signals.length && signals.every(value => value === signals[0])
     ? signals[0]
-    : numericNotPerfect === true || explicitNotPerfect && !explicitPerfect
-      ? false
-      : null;
+    : null;
   return { available: values.length > 0 || flags.length > 0, count, maximum, perfect, values };
 }
 
