@@ -672,6 +672,10 @@ async function handleRequest(request, response, html) {
   }
 
   if (request.method === 'POST' && pathname.startsWith('/api/')) {
+    if (!['/api/login', '/api/logout', '/api/sync', '/api/validate', '/api/solve', '/api/stop'].includes(pathname)) {
+      sendJson(response, 405, { error: 'Method not allowed.' });
+      return;
+    }
     try {
       assertSameOrigin(request);
       const body = await readJsonBody(request);
