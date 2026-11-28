@@ -169,4 +169,7 @@ test('dashboard avoids redundant KPI cards and generic solver filler', () => {
   assert.doesNotMatch(html, /Existing checkpoints remain|Execution behavior|Before you start/);
   assert.match(html, /QUREO chapter completion, SPRIX curriculum/);
   assert.match(html, /QUREO courses run one after another/);
+  assert.match(html, /<fieldset class="target-group">/);
+  assert.match(html, /<details class="advanced-options">/);
+  assert.match(html, /<summary>Advanced options<\/summary>/);
 });
