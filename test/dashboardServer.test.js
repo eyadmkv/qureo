@@ -159,6 +159,9 @@ test('dashboard layout keeps navigation, responsive controls, and accessible sta
   assert.match(html, /@media \(max-width: 620px\)/);
   assert.match(html, /prefers-reduced-motion/);
   assert.match(html, /id="operationLogs" role="log"/);
+  assert.match(html, /href="#mainContent">Skip to main content/);
+  assert.match(html, /id="jobStatus" role="status" aria-live="polite"/);
+  assert.match(html, /id="operationLogs" role="log"[^>]*aria-live="off"/);
 });
 
 
