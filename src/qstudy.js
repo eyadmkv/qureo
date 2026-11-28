@@ -587,7 +587,7 @@ export async function runQStudy(args = process.argv.slice(2)) {
         open = false;
       } else if (argument === '--port') {
         const value = rest[++index];
-        if (value === undefined || !/^\\d+$/u.test(value)) {
+        if (value === undefined || !/^[0-9]+$/u.test(value)) {
           throw new Error('Usage: qstudy web [--port <number>] [--no-open]');
         }
         port = Number(value);
