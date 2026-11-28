@@ -365,7 +365,7 @@ export function analyzeLessonSnapshot({ lessonId, lecturePayload, browserSnapsho
   };
 }
 
-export function extractJewelStatus(progress, resultPayload) {
+export function extractJewelStatus(...sources) {
   const values = [];
   const flags = [];
   const visit = (value, path, depth = 0) => {
@@ -386,16 +386,22 @@ export function extractJewelStatus(progress, resultPayload) {
       if (nested && typeof nested === 'object') visit(nested, path + '.' + key, depth + 1);
     }
   };
-  visit(progress, 'chapter_progress');
-  visit(resultPayload, 'assessment_result');
+  sources.forEach((source, index) => visit(source, 'jewel_source_' + index));
 
   const maximum = values.find(item => /max|total|full/.test(item.key))?.value ?? null;
   const count = values.find(item => !/max|total|full/.test(item.key))?.value ?? null;
   const explicitPerfect = flags.includes(true);
   const explicitNotPerfect = flags.includes(false);
-  const perfect = explicitPerfect || (maximum !== null && count !== null && count >= maximum)
-    ? true
-    : explicitNotPerfect || (maximum !== null && count !== null && count < maximum)
+  const numericPerfect = maximum !== null && count !== null ? count >= maximum : null;
+  const numericNotPerfect = maximum !== null && count !== null ? count < maximum : null;
+  const signals = [
+    ...(explicitPerfect ? [true] : []),
+    ...(explicitNotPerfect ? [false] : []),
+    ...(numericPerfect !== null ? [numericPerfect] : [])
+  ];
+  const perfect = signals.length && signals.every(value => value === signals[0])
+    ? signals[0]
+    : numericNotPerfect === true || explicitNotPerfect && !explicitPerfect
       ? false
       : null;
   return { available: values.length > 0 || flags.length > 0, count, maximum, perfect, values };
@@ -572,7 +578,7 @@ export async function verifyAccountCourses(client, user, {
           const lessonsVerified = lessons.length > 0 && lessons.every(item => item.status === 'complete');
           const confirmedLessonIssues = lessons.some(item => item.status === 'incomplete');
           const unknownLessonData = lessons.length === 0 || lessons.some(item => item.status === 'unverified');
-          const jewels = extractJewelStatus(progress, assessment.payload);
+          const jewels = extractJewelStatus(progress, assessment.payload, detail, chapter);
           const contentIncomplete = confirmedLessonIssues || lessonTotals.incompleteExercises > 0;
           const allContentVerified = lessonsVerified && !unknownLessonData;
 
