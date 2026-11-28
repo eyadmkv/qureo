@@ -399,9 +399,7 @@ function startLogin({ studentId, password, service }) {
     const failed = results.filter(result => !result.ok).length;
     if (failed && failed < results.length) {
       appendLog(job, 'Login partially completed. The successful service session was kept; retry the failed service.');
-      job.status = 'partial';
-      job.finishedAt = new Date().toISOString();
-      job.updatedAt = job.finishedAt;
+      finishJob(job, 'partial', 1);
     } else if (failed) {
       throw new Error('No service accepted the supplied credentials.');
     }
