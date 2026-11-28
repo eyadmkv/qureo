@@ -68,3 +68,64 @@ test('local dashboard serves its page and read-only overview endpoint', async t 
   const rejectedWrite = await fetch(baseUrl + '/api/overview', { method: 'POST' });
   assert.equal(rejectedWrite.status, 405);
 });
+
+test('dashboard exposes the current operation state', async t => {
+  const server = await startDashboardServer({ port: 0, open: false });
+  t.after(() => new Promise(resolve => server.close(resolve)));
+
+  const address = server.address();
+  const response = await fetch('http://127.0.0.1:' + address.port + '/api/job');
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.ok(Object.hasOwn(body, 'job'));
+});
+
+test('dashboard rejects login actions without a same-origin browser request', async t => {
+  const server = await startDashboardServer({ port: 0, open: false });
+  t.after(() => new Promise(resolve => server.close(resolve)));
+
+  const baseUrl = 'http://127.0.0.1:' + server.address().port;
+  const response = await fetch(baseUrl + '/api/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ studentId: '12345', password: 'secret', service: 'both' })
+  });
+
+  assert.equal(response.status, 403);
+  assert.match((await response.json()).error, /local dashboard/);
+});
+
+test('dashboard refuses real solver runs without explicit confirmation', async t => {
+  const server = await startDashboardServer({ port: 0, open: false });
+  t.after(() => new Promise(resolve => server.close(resolve)));
+
+  const baseUrl = 'http://127.0.0.1:' + server.address().port;
+  const response = await fetch(baseUrl + '/api/solve', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Origin: baseUrl,
+      'Sec-Fetch-Site': 'same-origin'
+    },
+    body: JSON.stringify({ targets: ['javascript'], dryRun: false })
+  });
+
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).error, /explicit confirmation/);
+  const jobResponse = await fetch(baseUrl + '/api/job');
+  assert.equal((await jobResponse.json()).job, null);
+});
+
+test('dashboard rejects unknown mutation routes', async t => {
+  const server = await startDashboardServer({ port: 0, open: false });
+  t.after(() => new Promise(resolve => server.close(resolve)));
+
+  const baseUrl = 'http://127.0.0.1:' + server.address().port;
+  const response = await fetch(baseUrl + '/api/overview', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: baseUrl },
+    body: '{}'
+  });
+
+  assert.equal(response.status, 405);
+});
