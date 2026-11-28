@@ -442,109 +442,119 @@ export class QureoLectureBrowser {
     await this.start();
 
     const parsed = new URL(lectureUrl);
-    if (parsed.origin !== COURSE_ORIGIN || !/^\/chapter\/[^/]+\/lecture\/[^/]+$/.test(parsed.pathname)) {
+    if (parsed.origin !== COURSE_ORIGIN || !/^\\/chapter\\/[^/]+\\/lecture\\/[^/]+$/.test(parsed.pathname)) {
       throw new Error('Refusing to inspect an unexpected QUREO lesson URL.');
     }
 
     this.inFlightApi.clear();
     this.apiObservations.clear();
     this.lastApiActivity = Date.now();
-    this.onProgress(`  lesson ${lessonId}: opening the live lesson in read-only audit mode`);
-
-    const loaded = this.cdp.waitForEvent('Page.loadEventFired', this.sessionId, 30000);
-    const navigation = await this.cdp.send('Page.navigate', { url: parsed.href }, this.sessionId);
-    if (navigation.errorText) throw new Error(`QUREO lesson navigation failed: ${navigation.errorText}`);
-    await loaded;
-    this.lastApiActivity = Date.now();
-    const pageIdle = await this.waitForApiIdle(900, 18000);
-    if (!pageIdle) {
-      this.onProgress(`  lesson ${lessonId}: page API requests did not fully settle; exercise state may remain unverified`);
-    }
-
-    const page = await this.evaluate(`(() => {
-      const clean = value => String(value || '').replace(/\\s+/g, ' ').trim().slice(0, 180);
-      const nodes = [...document.querySelectorAll(
-        'textarea,input,[contenteditable="true"],[role="textbox"],.monaco-editor,.CodeMirror,.cm-editor,[data-language]'
-      )];
-      const editors = nodes.map(node => ({
-        tag: node.tagName.toLowerCase(),
-        type: clean(node.getAttribute('type')),
-        role: clean(node.getAttribute('role')),
-        label: clean(node.getAttribute('aria-label') || node.getAttribute('placeholder') || node.getAttribute('name')),
-        className: clean(typeof node.className === 'string' ? node.className : ''),
-        hasValue: typeof node.value === 'string' ? node.value.trim().length > 0 : Boolean(node.textContent?.trim()),
-        valueLength: typeof node.value === 'string' ? node.value.length : (node.textContent || '').trim().length
-      }));
-      const buttons = [...document.querySelectorAll('button,[role="button"]')]
-        .map(node => clean(node.innerText || node.getAttribute('aria-label') || node.getAttribute('title')))
-        .filter(Boolean).slice(0, 80);
-      const headings = [...document.querySelectorAll('h1,h2,h3,[role="heading"]')]
-        .map(node => clean(node.innerText || node.textContent)).filter(Boolean).slice(0, 60);
-      const body = String(document.body?.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 12000);
-      const codeEditors = nodes.filter(node => {
-        const attributes = [
-          typeof node.className === 'string' ? node.className : '',
-          node.getAttribute('data-language') || '',
-          node.getAttribute('aria-label') || '',
-          node.getAttribute('placeholder') || '',
-          node.getAttribute('name') || ''
-        ].join(' ');
-        return /monaco|codemirror|cm-editor|code|javascript|program|\\bjs\\b|كود/i.test(attributes);
-      });
-      return {
-        href: location.href,
-        title: document.title,
-        readyState: document.readyState,
-        headings,
-        buttons,
-        editors,
-        editorCount: codeEditors.length,
-        hasCodeEditor: codeEditors.length > 0,
-        visibleTextLength: body.length,
-        hasRunControl: /\\b(run|execute|تشغيل|تنفيذ)\\b/i.test(body + ' ' + buttons.join(' ')),
-        hasSubmitControl: /\\b(submit|check|done|إرسال|تحقق|تم)\\b/i.test(body + ' ' + buttons.join(' '))
-      };
-    })()`);
-
-    if (!page?.href?.startsWith(COURSE_ORIGIN + '/chapter/')) {
-      throw new Error('The hidden browser was redirected away from the QUREO lesson. Run qureo login to refresh the session.');
-    }
-
-    const apiResponses = [];
-    for (const [requestId, observation] of this.apiObservations) {
-      if (observation.method !== 'GET' || !observation.finished ||
-          observation.status === null || observation.status < 200 || observation.status >= 400 ||
-          !/json/i.test(observation.mimeType)) continue;
-      if (apiResponses.length >= 100) break;
-      try {
-        const result = await this.cdp.send(
-          'Network.getResponseBody',
-          { requestId },
-          this.sessionId,
-          5000
-        );
-        let body = result.base64Encoded
-          ? Buffer.from(result.body, 'base64').toString('utf8')
-          : result.body;
-        if (typeof body !== 'string' || body.length > 1024 * 1024) continue;
-        const payload = JSON.parse(body);
-        apiResponses.push({
-          path: observation.path,
-          status: observation.status,
-          payload
-        });
-      } catch {
+    let blockedMutationCount = 0;
+    const onPausedRequest = params => {
+      const method = String(params.request?.method || 'GET').toUpperCase();
+      if (method === 'GET' || method === 'HEAD') {
+        this.cdp.send('Fetch.continueRequest', { requestId: params.requestId }, this.sessionId).catch(() => {});
+      } else {
+        blockedMutationCount++;
+        this.cdp.send('Fetch.failRequest', { requestId: params.requestId, errorReason: 'BlockedByClient' }, this.sessionId).catch(() => {});
       }
-    }
-
-    return {
-      page,
-      apiResponses,
-      apiRequestCount: this.apiObservations.size,
-      pageIdle
     };
-  }
+    const removePauseListener = this.cdp.on('Fetch.requestPaused', onPausedRequest, this.sessionId);
 
+    try {
+      await this.cdp.send('Fetch.enable', {
+        patterns: [{ urlPattern: COURSE_ORIGIN + '/*', requestStage: 'Request' }]
+      }, this.sessionId);
+
+      this.onProgress(`  lesson ${lessonId}: opening the live lesson in read-only audit mode`);
+      const loaded = this.cdp.waitForEvent('Page.loadEventFired', this.sessionId, 30000);
+      const navigation = await this.cdp.send('Page.navigate', { url: parsed.href }, this.sessionId);
+      if (navigation.errorText) throw new Error(`QUREO lesson navigation failed: ${navigation.errorText}`);
+      await loaded;
+      this.lastApiActivity = Date.now();
+      const pageIdle = await this.waitForApiIdle(900, 18000);
+      if (!pageIdle) {
+        this.onProgress(`  lesson ${lessonId}: page API requests did not fully settle; exercise state may remain unverified`);
+      }
+
+      const page = await this.evaluate(`(() => {
+        const clean = value => String(value || '').replace(/\\\\s+/g, ' ').trim().slice(0, 180);
+        const nodes = [...document.querySelectorAll(
+          'textarea,input,[contenteditable="true"],[role="textbox"],.monaco-editor,.CodeMirror,.cm-editor,[data-language]'
+        )];
+        const editors = nodes.map(node => ({
+          tag: node.tagName.toLowerCase(),
+          type: clean(node.getAttribute('type')),
+          role: clean(node.getAttribute('role')),
+          label: clean(node.getAttribute('aria-label') || node.getAttribute('placeholder') || node.getAttribute('name')),
+          className: clean(typeof node.className === 'string' ? node.className : ''),
+          hasValue: typeof node.value === 'string' ? node.value.trim().length > 0 : Boolean(node.textContent?.trim()),
+          valueLength: typeof node.value === 'string' ? node.value.length : (node.textContent || '').trim().length
+        }));
+        const buttons = [...document.querySelectorAll('button,[role="button"]')]
+          .map(node => clean(node.innerText || node.getAttribute('aria-label') || node.getAttribute('title')))
+          .filter(Boolean).slice(0, 80);
+        const headings = [...document.querySelectorAll('h1,h2,h3,[role="heading"]')]
+          .map(node => clean(node.innerText || node.textContent)).filter(Boolean).slice(0, 60);
+        const body = String(document.body?.innerText || '').replace(/\\\\s+/g, ' ').trim().slice(0, 12000);
+        const codeEditors = nodes.filter(node => {
+          const attributes = [
+            typeof node.className === 'string' ? node.className : '',
+            node.getAttribute('data-language') || '',
+            node.getAttribute('aria-label') || '',
+            node.getAttribute('placeholder') || '',
+            node.getAttribute('name') || ''
+          ].join(' ');
+          return /monaco|codemirror|cm-editor|code|javascript|program|\\\\bjs\\\\b|كود/i.test(attributes);
+        });
+        return {
+          href: location.href,
+          title: document.title,
+          readyState: document.readyState,
+          headings,
+          buttons,
+          editors,
+          editorCount: codeEditors.length,
+          hasCodeEditor: codeEditors.length > 0,
+          visibleTextLength: body.length,
+          hasRunControl: /\\\\b(run|execute|تشغيل|تنفيذ)\\\\b/i.test(body + ' ' + buttons.join(' ')),
+          hasSubmitControl: /\\\\b(submit|check|done|إرسال|تحقق|تم)\\\\b/i.test(body + ' ' + buttons.join(' '))
+        };
+      })()`);
+
+      if (!page?.href?.startsWith(COURSE_ORIGIN + '/chapter/')) {
+        throw new Error('The hidden browser was redirected away from the QUREO lesson. Run qureo login to refresh the session.');
+      }
+
+      const apiResponses = [];
+      for (const [requestId, observation] of this.apiObservations) {
+        if (observation.method !== 'GET' || !observation.finished ||
+            observation.status === null || observation.status < 200 || observation.status >= 400 ||
+            !/json/i.test(observation.mimeType)) continue;
+        if (apiResponses.length >= 100) break;
+        try {
+          const result = await this.cdp.send('Network.getResponseBody', { requestId }, this.sessionId, 5000);
+          const body = result.base64Encoded
+            ? Buffer.from(result.body, 'base64').toString('utf8')
+            : result.body;
+          if (typeof body !== 'string' || body.length > 1024 * 1024) continue;
+          apiResponses.push({ path: observation.path, status: observation.status, payload: JSON.parse(body) });
+        } catch {
+        }
+      }
+
+      return {
+        page,
+        apiResponses,
+        apiRequestCount: this.apiObservations.size,
+        pageIdle,
+        blockedMutationCount
+      };
+    } finally {
+      await this.cdp.send('Fetch.disable', {}, this.sessionId).catch(() => {});
+      removePauseListener();
+    }
+  }
   async completeLecture(lessonId, lectureUrl) {
     await this.start();
 
