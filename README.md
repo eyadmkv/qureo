@@ -42,7 +42,9 @@ cd qureo
 pwsh -NoProfile -ExecutionPolicy Bypass -File .\setup.ps1
 ```
 
-The setup script installs dependencies, runs the test suite and registers the `qureo` command with `npm link`.
+The setup script installs dependencies, runs the test suite and registers the `qstudy`, `qureo` and `sprix` commands locally with `npm link`.
+
+QStudy is maintained as a source checkout. npm is used for local dependencies and command linking; the project is not distributed through npmjs.com.
 
 To update an existing checkout:
 
@@ -159,9 +161,6 @@ The repository currently includes generated files under `exports/` containing co
 
 Bug reports, reproducible issue reports and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md), the [Code of Conduct](CODE_OF_CONDUCT.md) and [Security Policy](SECURITY.md) first.
 
-## Package
-
-The npm package is prepared as `@eyadmkv/qstudy-cli` and exposes three executables: `qstudy`, `qureo` and `sprix`. Build and inspect the package with `npm pack --dry-run`. Once published, it can be installed globally with `npm install -g @eyadmkv/qstudy-cli`. Publication is a separate release step.
 
 ## License
 
