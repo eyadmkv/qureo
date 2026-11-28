@@ -442,7 +442,6 @@ export class QureoLectureBrowser {
     await this.start();
 
     const parsed = new URL(lectureUrl);
-    const expectedPath = `/chapter/${encodeURIComponent(String(lessonId).split(':')[0])}/lecture/${encodeURIComponent(String(lessonId).split(':').at(-1))}`;
     if (parsed.origin !== COURSE_ORIGIN || !/^\/chapter\/[^/]+\/lecture\/[^/]+$/.test(parsed.pathname)) {
       throw new Error('Refusing to inspect an unexpected QUREO lesson URL.');
     }
@@ -481,7 +480,17 @@ export class QureoLectureBrowser {
         .filter(Boolean).slice(0, 80);
       const headings = [...document.querySelectorAll('h1,h2,h3,[role="heading"]')]
         .map(node => clean(node.innerText || node.textContent)).filter(Boolean).slice(0, 60);
-      const body = clean(document.body?.innerText || '');
+      const body = String(document.body?.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 12000);
+      const codeEditors = nodes.filter(node => {
+        const attributes = [
+          typeof node.className === 'string' ? node.className : '',
+          node.getAttribute('data-language') || '',
+          node.getAttribute('aria-label') || '',
+          node.getAttribute('placeholder') || '',
+          node.getAttribute('name') || ''
+        ].join(' ');
+        return /monaco|codemirror|cm-editor|code|javascript|program|\\bjs\\b|كود/i.test(attributes);
+      });
       return {
         href: location.href,
         title: document.title,
@@ -489,10 +498,8 @@ export class QureoLectureBrowser {
         headings,
         buttons,
         editors,
-        editorCount: editors.length,
-        hasCodeEditor: nodes.some(node => /monaco|codemirror|cm-editor/i.test(
-          (typeof node.className === 'string' ? node.className : '') + ' ' + (node.getAttribute('data-language') || '')
-        )),
+        editorCount: codeEditors.length,
+        hasCodeEditor: codeEditors.length > 0,
         visibleTextLength: body.length,
         hasRunControl: /\\b(run|execute|تشغيل|تنفيذ)\\b/i.test(body + ' ' + buttons.join(' ')),
         hasSubmitControl: /\\b(submit|check|done|إرسال|تحقق|تم)\\b/i.test(body + ' ' + buttons.join(' '))
