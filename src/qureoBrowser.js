@@ -277,6 +277,7 @@ export class QureoLectureBrowser {
     this.inFlightApi = new Set();
     this.lastApiActivity = Date.now();
     this.removeNetworkListeners = [];
+    this.apiObservations = new Map();
     this.started = false;
     this.closed = false;
   }
@@ -380,16 +381,33 @@ export class QureoLectureBrowser {
         const url = new URL(params.request.url);
         if (url.origin !== COURSE_ORIGIN || !url.pathname.startsWith('/api/')) return;
         this.inFlightApi.add(params.requestId);
+        this.apiObservations.set(params.requestId, {
+          path: url.pathname,
+          method: String(params.request.method || 'GET').toUpperCase(),
+          status: null,
+          mimeType: '',
+          finished: false
+        });
         this.lastApiActivity = Date.now();
       } catch {
       }
     };
+    const onResponse = params => {
+      const observation = this.apiObservations.get(params.requestId);
+      if (!observation) return;
+      observation.status = Number(params.response?.status ?? 0);
+      observation.mimeType = String(params.response?.mimeType || '');
+      this.lastApiActivity = Date.now();
+    };
     const onFinished = params => {
+      const observation = this.apiObservations.get(params.requestId);
+      if (observation) observation.finished = true;
       if (this.inFlightApi.delete(params.requestId)) this.lastApiActivity = Date.now();
     };
 
     this.removeNetworkListeners.push(
       this.cdp.on('Network.requestWillBeSent', onRequest, this.sessionId),
+      this.cdp.on('Network.responseReceived', onResponse, this.sessionId),
       this.cdp.on('Network.loadingFinished', onFinished, this.sessionId),
       this.cdp.on('Network.loadingFailed', onFinished, this.sessionId)
     );
@@ -418,6 +436,106 @@ export class QureoLectureBrowser {
       throw new Error(message);
     }
     return result.result?.value;
+  }
+
+  async inspectLecture(lessonId, lectureUrl) {
+    await this.start();
+
+    const parsed = new URL(lectureUrl);
+    const expectedPath = `/chapter/${encodeURIComponent(String(lessonId).split(':')[0])}/lecture/${encodeURIComponent(String(lessonId).split(':').at(-1))}`;
+    if (parsed.origin !== COURSE_ORIGIN || !/^\/chapter\/[^/]+\/lecture\/[^/]+$/.test(parsed.pathname)) {
+      throw new Error('Refusing to inspect an unexpected QUREO lesson URL.');
+    }
+
+    this.inFlightApi.clear();
+    this.apiObservations.clear();
+    this.lastApiActivity = Date.now();
+    this.onProgress(`  lesson ${lessonId}: opening the live lesson in read-only audit mode`);
+
+    const loaded = this.cdp.waitForEvent('Page.loadEventFired', this.sessionId, 30000);
+    const navigation = await this.cdp.send('Page.navigate', { url: parsed.href }, this.sessionId);
+    if (navigation.errorText) throw new Error(`QUREO lesson navigation failed: ${navigation.errorText}`);
+    await loaded;
+    this.lastApiActivity = Date.now();
+    const pageIdle = await this.waitForApiIdle(900, 18000);
+    if (!pageIdle) {
+      this.onProgress(`  lesson ${lessonId}: page API requests did not fully settle; exercise state may remain unverified`);
+    }
+
+    const page = await this.evaluate(`(() => {
+      const clean = value => String(value || '').replace(/\\s+/g, ' ').trim().slice(0, 180);
+      const nodes = [...document.querySelectorAll(
+        'textarea,input,[contenteditable="true"],[role="textbox"],.monaco-editor,.CodeMirror,.cm-editor,[data-language]'
+      )];
+      const editors = nodes.map(node => ({
+        tag: node.tagName.toLowerCase(),
+        type: clean(node.getAttribute('type')),
+        role: clean(node.getAttribute('role')),
+        label: clean(node.getAttribute('aria-label') || node.getAttribute('placeholder') || node.getAttribute('name')),
+        className: clean(typeof node.className === 'string' ? node.className : ''),
+        hasValue: typeof node.value === 'string' ? node.value.trim().length > 0 : Boolean(node.textContent?.trim()),
+        valueLength: typeof node.value === 'string' ? node.value.length : (node.textContent || '').trim().length
+      }));
+      const buttons = [...document.querySelectorAll('button,[role="button"]')]
+        .map(node => clean(node.innerText || node.getAttribute('aria-label') || node.getAttribute('title')))
+        .filter(Boolean).slice(0, 80);
+      const headings = [...document.querySelectorAll('h1,h2,h3,[role="heading"]')]
+        .map(node => clean(node.innerText || node.textContent)).filter(Boolean).slice(0, 60);
+      const body = clean(document.body?.innerText || '');
+      return {
+        href: location.href,
+        title: document.title,
+        readyState: document.readyState,
+        headings,
+        buttons,
+        editors,
+        editorCount: editors.length,
+        hasCodeEditor: nodes.some(node => /monaco|codemirror|cm-editor/i.test(
+          (typeof node.className === 'string' ? node.className : '') + ' ' + (node.getAttribute('data-language') || '')
+        )),
+        visibleTextLength: body.length,
+        hasRunControl: /\\b(run|execute|تشغيل|تنفيذ)\\b/i.test(body + ' ' + buttons.join(' ')),
+        hasSubmitControl: /\\b(submit|check|done|إرسال|تحقق|تم)\\b/i.test(body + ' ' + buttons.join(' '))
+      };
+    })()`);
+
+    if (!page?.href?.startsWith(COURSE_ORIGIN + '/chapter/')) {
+      throw new Error('The hidden browser was redirected away from the QUREO lesson. Run qureo login to refresh the session.');
+    }
+
+    const apiResponses = [];
+    for (const [requestId, observation] of this.apiObservations) {
+      if (observation.method !== 'GET' || !observation.finished ||
+          observation.status === null || observation.status < 200 || observation.status >= 400 ||
+          !/json/i.test(observation.mimeType)) continue;
+      if (apiResponses.length >= 100) break;
+      try {
+        const result = await this.cdp.send(
+          'Network.getResponseBody',
+          { requestId },
+          this.sessionId,
+          5000
+        );
+        let body = result.base64Encoded
+          ? Buffer.from(result.body, 'base64').toString('utf8')
+          : result.body;
+        if (typeof body !== 'string' || body.length > 1024 * 1024) continue;
+        const payload = JSON.parse(body);
+        apiResponses.push({
+          path: observation.path,
+          status: observation.status,
+          payload
+        });
+      } catch {
+      }
+    }
+
+    return {
+      page,
+      apiResponses,
+      apiRequestCount: this.apiObservations.size,
+      pageIdle
+    };
   }
 
   async completeLecture(lessonId, lectureUrl) {
