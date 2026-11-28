@@ -60,7 +60,7 @@ test('local dashboard serves its page and read-only overview endpoint', async t 
 
   const page = await fetch(baseUrl + '/');
   assert.equal(page.status, 200);
-  assert.match(await page.text(), /Your learning, at a glance/);
+  assert.match(await page.text(), /QStudy workspace/);
 
   const overview = await fetch(baseUrl + '/api/overview');
   assert.equal(overview.status, 200);
@@ -139,4 +139,24 @@ test('embedded dashboard browser script has valid JavaScript syntax', () => {
   assert.ok(scriptStart >= 0 && scriptEnd > scriptStart, 'dashboard script element should exist');
   const script = html.slice(scriptStart + '<script>'.length, scriptEnd);
   assert.doesNotThrow(() => new vm.Script(script));
+});
+
+
+test('dashboard layout keeps navigation, responsive controls, and accessible status output', () => {
+  const html = fs.readFileSync(new URL('../src/web-dashboard.html', import.meta.url), 'utf8');
+  const ids = [...html.matchAll(/\bid="([^"]+)"/gu)].map(match => match[1]);
+  assert.equal(new Set(ids).size, ids.length, 'dashboard element IDs should be unique');
+
+  const navTargets = [...html.matchAll(/href="#([^"]+)"[^>]*data-nav-link/gu)].map(match => match[1]);
+  assert.equal(navTargets.length, 5);
+  for (const target of navTargets) {
+    assert.ok(ids.includes(target), 'navigation target should exist: ' + target);
+  }
+
+  assert.match(html, /id="themeButton"/);
+  assert.match(html, /qstudy-dashboard-theme/);
+  assert.match(html, /@media \(max-width: 860px\)/);
+  assert.match(html, /@media \(max-width: 620px\)/);
+  assert.match(html, /prefers-reduced-motion/);
+  assert.match(html, /id="operationLogs" role="log"/);
 });
