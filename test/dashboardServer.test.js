@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
 import { startDashboardServer, summarizeSprixCurriculum, buildDashboardSnapshot } from '../src/dashboard-server.js';
 
 test('dashboard SPRIX summary handles section and unit item layouts', () => {
@@ -128,4 +130,11 @@ test('dashboard rejects unknown mutation routes', async t => {
   });
 
   assert.equal(response.status, 405);
+});
+
+test('embedded dashboard browser script has valid JavaScript syntax', () => {
+  const html = fs.readFileSync(new URL('../src/web-dashboard.html', import.meta.url), 'utf8');
+  const match = html.match(/<script>([\\s\\S]*?)<\\/script>/u);
+  assert.ok(match, 'dashboard script element should exist');
+  assert.doesNotThrow(() => new vm.Script(match[1]));
 });
