@@ -523,6 +523,9 @@ function printHelp() {
   console.log('  qstudy logout                Remove both saved sessions');
   console.log('  qstudy dashboard             Show combined local progress and data');
   console.log('  qstudy dashboard --refresh  Sync both platforms before showing progress');
+  console.log('  qstudy web                   Open the local browser dashboard');
+  console.log('  qstudy web --port 4180       Choose a local port');
+  console.log('  qstudy web --no-open         Do not launch a browser automatically');
   console.log('  qstudy sync                  Refresh QUREO and SPRIX progress');
   console.log('  qstudy status                Validate both saved sessions');
   console.log('  qstudy solve                 Choose JavaScript, Python and/or SPRIX');
@@ -574,6 +577,34 @@ export async function runQStudy(args = process.argv.slice(2)) {
     if (rest.includes('--refresh')) syncServices();
     printDashboard({ compact: rest.includes('--compact') });
     return;
+  }
+  if (command === 'web') {
+    let port = 4173;
+    let open = true;
+    for (let index = 0; index < rest.length; index++) {
+      const argument = rest[index];
+      if (argument === '--no-open') {
+        open = false;
+      } else if (argument === '--port') {
+        const value = rest[++index];
+        if (value === undefined || !/^[0-9]+$/u.test(value)) {
+          throw new Error('Usage: qstudy web [--port <number>] [--no-open]');
+        }
+        port = Number(value);
+        if (!Number.isInteger(port) || port < 0 || port > 65535) {
+          throw new Error('Port must be an integer from 0 to 65535.');
+        }
+      } else if (argument === '--help' || argument === '-h') {
+        console.log('Usage: qstudy web [--port <number>] [--no-open]');
+        console.log('Starts a read-only dashboard at http://127.0.0.1:4173 by default.');
+        console.log('The server binds to loopback and reads only local QStudy data.');
+        return;
+      } else {
+        throw new Error('Unknown qstudy web option: ' + argument);
+      }
+    }
+    const { startDashboardServer } = await import('./dashboard-server.js');
+    return startDashboardServer({ port, open });
   }
   if (command === 'doctor') {
     const node = process.versions.node.split('.').map(Number);
