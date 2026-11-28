@@ -1,12 +1,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createServer } from 'node:http';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { getStats, listApiCourses, listApiChapters } from './db.js';
 import { DATA_DIR, SESSION_PATH } from './paths.js';
+import { QureoHttpClient } from './http.js';
+import { SprixHttpClient } from './sprixHttp.js';
 
 const SOURCE_DIR = path.dirname(fileURLToPath(import.meta.url));
+const PROJECT_DIR = path.dirname(SOURCE_DIR);
 const HTML_PATH = path.join(SOURCE_DIR, 'web-dashboard.html');
 const SPRIX_DIR = path.join(DATA_DIR, 'sprix');
 const SPRIX_SESSION_PATH = path.join(SPRIX_DIR, 'session.dpapi');
@@ -14,6 +17,13 @@ const SPRIX_CURRICULUM_PATH = path.join(SPRIX_DIR, 'curriculum.json');
 const SPRIX_STUDY_PATH = path.join(SPRIX_DIR, 'study.json');
 const HISTORY_PATH = path.join(DATA_DIR, 'command-history.json');
 const CHECKPOINT_PATH = path.join(DATA_DIR, 'solve-checkpoint.json');
+const MAX_BODY_BYTES = 16 * 1024;
+const MAX_LOG_LINES = 600;
+const MAX_LOG_CHARS = 90000;
+const SOLVE_TARGETS = new Set(['javascript', 'python', 'sprix']);
+
+let currentJob = null;
+let jobSequence = 0;
 
 function readJson(filePath) {
   try {
@@ -144,6 +154,471 @@ function isLoopback(address = '') {
     address === '::ffff:127.0.0.1';
 }
 
+function requestHostname(request) {
+  try {
+    return new URL('http://' + String(request.headers.host || '')).hostname.toLowerCase();
+  } catch {
+    return '';
+  }
+}
+
+function assertSameOrigin(request) {
+  const origin = request.headers.origin;
+  if (typeof origin !== 'string') {
+    const error = new Error('Mutation requests must come from the local dashboard.');
+    error.statusCode = 403;
+    throw error;
+  }
+
+  let parsed;
+  try {
+    parsed = new URL(origin);
+  } catch {
+    const error = new Error('Invalid request origin.');
+    error.statusCode = 403;
+    throw error;
+  }
+
+  let expected;
+  try {
+    expected = new URL('http://' + String(request.headers.host || '')).origin;
+  } catch {
+    expected = '';
+  }
+
+  if (parsed.origin !== expected || parsed.protocol !== 'http:' ||
+      (request.headers['sec-fetch-site'] && request.headers['sec-fetch-site'] !== 'same-origin')) {
+    const error = new Error('Cross-origin dashboard actions are blocked.');
+    error.statusCode = 403;
+    throw error;
+  }
+
+  if (!String(request.headers['content-type'] || '').toLowerCase().startsWith('application/json')) {
+    const error = new Error('Dashboard actions require an application/json request.');
+    error.statusCode = 415;
+    throw error;
+  }
+}
+
+async function readJsonBody(request) {
+  const contentLength = Number(request.headers['content-length'] || 0);
+  if (contentLength > MAX_BODY_BYTES) {
+    const error = new Error('Request body is too large.');
+    error.statusCode = 413;
+    throw error;
+  }
+
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of request) {
+    size += chunk.length;
+    if (size > MAX_BODY_BYTES) {
+      const error = new Error('Request body is too large.');
+      error.statusCode = 413;
+      throw error;
+    }
+    chunks.push(chunk);
+  }
+
+  if (!size) return {};
+  try {
+    const value = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Expected a JSON object.');
+    return value;
+  } catch {
+    const error = new Error('Request body must be a valid JSON object.');
+    error.statusCode = 400;
+    throw error;
+  }
+}
+
+function isJobActive(job) {
+  return Boolean(job && ['queued', 'running', 'stopping'].includes(job.status));
+}
+
+function createJob(kind, { cancellable = false, details = '' } = {}) {
+  if (isJobActive(currentJob)) {
+    const error = new Error('Another QStudy operation is already running.');
+    error.statusCode = 409;
+    throw error;
+  }
+
+  const job = {
+    id: ++jobSequence,
+    kind,
+    status: 'running',
+    details,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+    finishedAt: null,
+    exitCode: null,
+    cancellable,
+    stopRequested: false,
+    children: new Set(),
+    redactions: [],
+    tasks: [],
+    logs: [],
+    logChars: 0,
+    error: null
+  };
+  currentJob = job;
+  appendLog(job, 'Started ' + kind + (details ? ': ' + details : '') + '.');
+  return job;
+}
+
+function appendLog(job, message, stream = 'info', task = '') {
+  const lines = String(message ?? '').replace(/\r/gu, '').split('\n');
+  for (const rawLine of lines) {
+    if (!rawLine) continue;
+    let line = rawLine.slice(0, 1400);
+    for (const secret of job.redactions) {
+      if (secret) line = line.split(secret).join('[redacted]');
+    }
+    const entry = {
+      at: new Date().toISOString(),
+      stream,
+      task,
+      message: line
+    };
+    job.logs.push(entry);
+    job.logChars += line.length;
+  }
+
+  while (job.logs.length > MAX_LOG_LINES || job.logChars > MAX_LOG_CHARS) {
+    const removed = job.logs.shift();
+    if (!removed) break;
+    job.logChars -= removed.message.length;
+  }
+  job.updatedAt = new Date().toISOString();
+}
+
+function publicJob(job = currentJob) {
+  if (!job) return null;
+  return {
+    id: job.id,
+    kind: job.kind,
+    status: job.status,
+    details: job.details,
+    createdAt: job.createdAt,
+    updatedAt: job.updatedAt,
+    finishedAt: job.finishedAt,
+    exitCode: job.exitCode,
+    cancellable: job.cancellable,
+    tasks: job.tasks.map(task => ({
+      id: task.id,
+      label: task.label,
+      service: task.service,
+      status: task.status,
+      startedAt: task.startedAt,
+      finishedAt: task.finishedAt,
+      exitCode: task.exitCode
+    })),
+    logs: job.logs,
+    error: job.error
+  };
+}
+
+function finishJob(job, status, exitCode = null) {
+  job.status = status;
+  job.exitCode = exitCode;
+  job.finishedAt = new Date().toISOString();
+  job.updatedAt = job.finishedAt;
+  job.redactions = [];
+  job.children.clear();
+}
+
+function startJob(job, runner) {
+  void (async () => {
+    try {
+      await runner();
+      if (job.stopRequested) {
+        appendLog(job, 'Operation stopped. Check platform progress before retrying any interrupted submission.');
+        finishJob(job, 'cancelled', 130);
+      } else if (job.status === 'running') {
+        appendLog(job, 'Operation finished.');
+        finishJob(job, 'completed', 0);
+      }
+    } catch (error) {
+      const message = String(error?.message || 'Unknown error').slice(0, 1000);
+      job.error = message;
+      appendLog(job, 'Operation failed: ' + message, 'error');
+      finishJob(job, job.stopRequested ? 'cancelled' : 'failed', 1);
+    }
+  })();
+}
+
+function validateService(value, allowed = ['qureo', 'sprix', 'both']) {
+  const service = String(value || 'both').toLowerCase();
+  if (!allowed.includes(service)) {
+    const error = new Error('Service must be qureo, sprix, or both.');
+    error.statusCode = 400;
+    throw error;
+  }
+  return service;
+}
+
+function serviceList(service) {
+  return service === 'both' ? ['qureo', 'sprix'] : [service];
+}
+
+function startLogin({ studentId, password, service }) {
+  const job = createJob('login', { details: service === 'both' ? 'QUREO + SPRIX' : service.toUpperCase() });
+  job.redactions.push(password);
+  startJob(job, async () => {
+    let secret = password;
+    const results = await Promise.all(serviceList(service).map(async selected => {
+      try {
+        if (selected === 'qureo') {
+          const client = new QureoHttpClient();
+          const user = await client.login(studentId, secret);
+          client.saveSession({
+            studentId,
+            displayName: user?.name || user?.student?.name || ''
+          });
+          appendLog(job, 'QUREO login succeeded. Encrypted session saved for this Windows account.', 'success');
+          return { service: selected, ok: true };
+        }
+
+        const result = await SprixHttpClient.login({ loginId: studentId, password: secret });
+        result.session.saveSession({
+          subjectId: result.subjectId,
+          validated: true,
+          authMethod: 'password',
+          loginId: studentId
+        });
+        appendLog(job, 'SPRIX login succeeded for subject ' + result.subjectId + '. Encrypted session saved.', 'success');
+        return { service: selected, ok: true };
+      } catch (error) {
+        appendLog(job, selected.toUpperCase() + ' login failed: ' + String(error?.message || 'Unknown error').slice(0, 700), 'error');
+        return { service: selected, ok: false };
+      }
+    }));
+
+    secret = '';
+    password = '';
+    const failed = results.filter(result => !result.ok).length;
+    if (failed && failed < results.length) {
+      appendLog(job, 'Login partially completed. The successful service session was kept; retry the failed service.');
+      finishJob(job, 'partial', 1);
+    } else if (failed) {
+      throw new Error('No service accepted the supplied credentials.');
+    }
+  });
+  return job;
+}
+
+function runChild(job, service, args, label) {
+  return new Promise(resolve => {
+    if (job.stopRequested) {
+      resolve(130);
+      return;
+    }
+
+    const entry = path.join(SOURCE_DIR, service === 'qureo' ? 'entry.js' : 'sprix-entry.js');
+    const task = {
+      id: job.tasks.length + 1,
+      label,
+      service,
+      status: 'running',
+      startedAt: new Date().toISOString(),
+      finishedAt: null,
+      exitCode: null
+    };
+    job.tasks.push(task);
+    appendLog(job, '[' + label + '] Starting ' + service.toUpperCase() + ' worker.', 'info', label);
+
+    let child;
+    try {
+      child = spawn(process.execPath, [entry, ...args], {
+        cwd: PROJECT_DIR,
+        env: process.env,
+        stdio: ['ignore', 'pipe', 'pipe'],
+        windowsHide: true
+      });
+    } catch (error) {
+      task.status = 'failed';
+      task.finishedAt = new Date().toISOString();
+      task.exitCode = 1;
+      appendLog(job, '[' + label + '] Could not start worker: ' + error.message, 'error', label);
+      resolve(1);
+      return;
+    }
+
+    job.children.add(child);
+    const consume = (stream, name) => {
+      let pending = '';
+      stream.setEncoding('utf8');
+      stream.on('data', chunk => {
+        pending += chunk;
+        const lines = pending.split('\n');
+        pending = lines.pop() || '';
+        for (const line of lines) appendLog(job, line, name, label);
+        if (pending.length > 5000) {
+          appendLog(job, pending.slice(0, 5000), name, label);
+          pending = pending.slice(5000);
+        }
+      });
+      return () => {
+        if (pending.trim()) appendLog(job, pending, name, label);
+      };
+    };
+    const flushStdout = consume(child.stdout, 'stdout');
+    const flushStderr = consume(child.stderr, 'stderr');
+    let spawnError = null;
+
+    child.once('error', error => {
+      spawnError = error;
+    });
+    child.once('close', code => {
+      flushStdout();
+      flushStderr();
+      job.children.delete(child);
+      const exitCode = code === null ? (job.stopRequested ? 130 : 1) : code;
+      task.exitCode = exitCode;
+      task.finishedAt = new Date().toISOString();
+      task.status = job.stopRequested ? 'cancelled' : exitCode === 0 && !spawnError ? 'completed' : 'failed';
+      if (spawnError) appendLog(job, '[' + label + '] Worker error: ' + spawnError.message, 'error', label);
+      appendLog(job, '[' + label + '] Finished with exit code ' + exitCode + '.', exitCode === 0 ? 'success' : 'error', label);
+      resolve(exitCode);
+    });
+  });
+}
+
+function taskArgs(target, options) {
+  const args = target === 'javascript'
+    ? ['solve', '--course', 'javascript_ar']
+    : target === 'python'
+      ? ['python', 'solve']
+      : ['solve'];
+
+  if (options.dryRun) args.push('--dry-run');
+  else if (target === 'sprix') args.push('--yes');
+
+  if (options.single) args.push('--single');
+  if (options.maxChapters) args.push('--max-chapters', String(options.maxChapters));
+  if (options.pauseBetweenChapters > 0) args.push('--pause-between-chapters', String(options.pauseBetweenChapters));
+  if (options.pauseBetweenQuestions > 0) args.push('--pause-between-questions', String(options.pauseBetweenQuestions));
+  if (target === 'python' && options.autoAnswers) args.push('--auto-answers');
+  return args;
+}
+
+function startSolve({ targets, options }) {
+  const dryRun = Boolean(options.dryRun);
+  const details = targets.join(', ') + (dryRun ? ' · dry run' : ' · real solve');
+  const job = createJob(dryRun ? 'dry-run' : 'solve', { cancellable: true, details });
+
+  startJob(job, async () => {
+    const qureoTargets = targets.filter(target => target === 'javascript' || target === 'python');
+    const sprixTarget = targets.includes('sprix') ? 'sprix' : null;
+
+    const workers = [];
+    if (sprixTarget) {
+      workers.push(runChild(job, 'sprix', taskArgs('sprix', options), 'SPRIX'));
+    }
+    for (const target of qureoTargets) {
+      const code = await runChild(job, 'qureo', taskArgs(target, options), target === 'javascript' ? 'QUREO JavaScript' : 'QUREO Python');
+      if (code !== 0 && !job.stopRequested) {
+        appendLog(job, 'A QUREO worker failed. The next selected QUREO course will still be attempted.', 'warning');
+      }
+    }
+
+    if (workers.length) await Promise.all(workers);
+    const failures = job.tasks.filter(task => task.status === 'failed').length;
+    if (failures && !job.stopRequested) {
+      const error = new Error(failures + ' solver task(s) failed. See the run log.');
+      error.statusCode = 500;
+      throw error;
+    }
+  });
+  return job;
+}
+
+function startSync({ service }) {
+  const job = createJob('sync', { cancellable: true, details: service.toUpperCase() });
+  startJob(job, async () => {
+    const services = serviceList(service);
+    const results = await Promise.all(services.map(selected =>
+      runChild(job, selected, ['sync'], selected.toUpperCase())
+    ));
+    if (results.some(code => code !== 0) && !job.stopRequested) {
+      throw new Error('One or more sync workers failed. See the run log.');
+    }
+  });
+  return job;
+}
+
+function startValidation() {
+  const job = createJob('validate', { details: 'Read-only session checks' });
+  startJob(job, async () => {
+    const results = await Promise.all([
+      (async () => {
+        try {
+          if (!fs.existsSync(SESSION_PATH)) throw new Error('No saved session.');
+          const user = await QureoHttpClient.loadSession().getUserInfo();
+          appendLog(job, 'QUREO session: valid' + (user?.name ? ' · ' + user.name : '') + '.', 'success');
+          return true;
+        } catch (error) {
+          appendLog(job, 'QUREO session: ' + error.message, 'error');
+          return false;
+        }
+      })(),
+      (async () => {
+        try {
+          if (!SprixHttpClient.hasSession()) throw new Error('No saved session.');
+          const client = SprixHttpClient.loadSession();
+          const subjectId = await client.resolveSubjectId();
+          const units = await client.getCurriculum(subjectId);
+          appendLog(job, 'SPRIX session: valid · subject ' + subjectId + ' · ' + units.length + ' unit(s).', 'success');
+          return true;
+        } catch (error) {
+          appendLog(job, 'SPRIX session: ' + error.message, 'error');
+          return false;
+        }
+      })()
+    ]);
+
+    if (!results.every(Boolean)) throw new Error('One or more saved sessions failed validation.');
+  });
+  return job;
+}
+
+function terminateChildTree(child) {
+  if (!child?.pid) return;
+  if (process.platform === 'win32') {
+    const result = spawnSync('taskkill.exe', ['/PID', String(child.pid), '/T', '/F'], {
+      encoding: 'utf8',
+      windowsHide: true,
+      timeout: 5000
+    });
+    if (result.status === 0) return;
+  }
+  try {
+    child.kill('SIGTERM');
+  } catch {
+    // The process may already have exited.
+  }
+}
+
+function stopCurrentJob() {
+  const job = currentJob;
+  if (!isJobActive(job)) {
+    const error = new Error('There is no active QStudy operation.');
+    error.statusCode = 409;
+    throw error;
+  }
+  if (!job.cancellable) {
+    const error = new Error('This operation cannot be stopped safely from the dashboard.');
+    error.statusCode = 409;
+    throw error;
+  }
+
+  job.stopRequested = true;
+  job.status = 'stopping';
+  appendLog(job, 'Stop requested. Terminating the selected worker processes.');
+  for (const child of job.children) terminateChildTree(child);
+  return job;
+}
+
 function openBrowser(url) {
   if (process.platform !== 'win32') return;
   try {
@@ -158,52 +633,188 @@ function openBrowser(url) {
   }
 }
 
+async function handleRequest(request, response, html) {
+  const hostname = requestHostname(request);
+  if (!['127.0.0.1', 'localhost'].includes(hostname) || !isLoopback(request.socket.remoteAddress)) {
+    response.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+    response.end('Local access only.');
+    return;
+  }
+
+  const headers = {
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'no-referrer',
+    'Cache-Control': 'no-store',
+    'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+  };
+  for (const [name, value] of Object.entries(headers)) response.setHeader(name, value);
+
+  const pathname = new URL(request.url || '/', 'http://127.0.0.1').pathname;
+  if (request.method === 'GET' && pathname === '/') {
+    response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    response.end(html);
+    return;
+  }
+
+  if (request.method === 'GET' && pathname === '/api/overview') {
+    try {
+      sendJson(response, 200, buildDashboardSnapshot());
+    } catch (error) {
+      sendJson(response, 500, { error: 'Could not read local QStudy data.', detail: error.message });
+    }
+    return;
+  }
+
+  if (request.method === 'GET' && pathname === '/api/job') {
+    sendJson(response, 200, { job: publicJob() });
+    return;
+  }
+
+  if (request.method === 'POST' && pathname.startsWith('/api/')) {
+    if (!['/api/login', '/api/logout', '/api/sync', '/api/validate', '/api/solve', '/api/stop'].includes(pathname)) {
+      sendJson(response, 405, { error: 'Method not allowed.' });
+      return;
+    }
+    try {
+      assertSameOrigin(request);
+      const body = await readJsonBody(request);
+
+      if (pathname === '/api/login') {
+        const studentId = String(body.studentId || '').trim();
+        const password = String(body.password || '');
+        const service = validateService(body.service || 'both');
+        if (!studentId || studentId.length > 128) {
+          const error = new Error('Enter a valid Student ID / Login ID.');
+          error.statusCode = 400;
+          throw error;
+        }
+        if (!password || password.length > 4096) {
+          const error = new Error('Enter a valid password.');
+          error.statusCode = 400;
+          throw error;
+        }
+        const job = startLogin({ studentId, password, service });
+        body.password = '';
+        sendJson(response, 202, { job: publicJob(job) });
+        return;
+      }
+
+      if (pathname === '/api/logout') {
+        const service = validateService(body.service || 'both');
+        if (isJobActive(currentJob)) {
+          const error = new Error('Stop the current operation before logging out.');
+          error.statusCode = 409;
+          throw error;
+        }
+        if (service === 'qureo' || service === 'both') QureoHttpClient.clearSession();
+        if (service === 'sprix' || service === 'both') SprixHttpClient.clearSession();
+        const job = createJob('logout', { details: service.toUpperCase() });
+        appendLog(job, service.toUpperCase() + ' session file(s) removed. Local study data was kept.', 'success');
+        finishJob(job, 'completed', 0);
+        sendJson(response, 200, { job: publicJob(job) });
+        return;
+      }
+
+      if (pathname === '/api/sync') {
+        const service = validateService(body.service || 'both');
+        const job = startSync({ service });
+        sendJson(response, 202, { job: publicJob(job) });
+        return;
+      }
+
+      if (pathname === '/api/validate') {
+        const job = startValidation();
+        sendJson(response, 202, { job: publicJob(job) });
+        return;
+      }
+
+      if (pathname === '/api/solve') {
+        const targets = Array.isArray(body.targets)
+          ? [...new Set(body.targets.map(value => String(value).toLowerCase()))]
+          : [];
+        if (!targets.length || targets.length > SOLVE_TARGETS.size || targets.some(target => !SOLVE_TARGETS.has(target))) {
+          const error = new Error('Select at least one supported solve target.');
+          error.statusCode = 400;
+          throw error;
+        }
+
+        const dryRun = Boolean(body.dryRun);
+        if (!dryRun && body.confirmed !== true) {
+          const error = new Error('A real solve requires explicit confirmation from the dashboard.');
+          error.statusCode = 400;
+          throw error;
+        }
+
+        const maxChapters = body.maxChapters === '' || body.maxChapters === null || body.maxChapters === undefined
+          ? null
+          : Number(body.maxChapters);
+        if (maxChapters !== null && (!Number.isInteger(maxChapters) || maxChapters < 1 || maxChapters > 500)) {
+          const error = new Error('Maximum chapters must be between 1 and 500.');
+          error.statusCode = 400;
+          throw error;
+        }
+
+        const pauseBetweenChapters = Number(body.pauseBetweenChapters || 0);
+        const pauseBetweenQuestions = Number(body.pauseBetweenQuestions || 0);
+        for (const [label, value] of [
+          ['Chapter pause', pauseBetweenChapters],
+          ['Question pause', pauseBetweenQuestions]
+        ]) {
+          if (!Number.isFinite(value) || value < 0 || value > 3600) {
+            const error = new Error(label + ' must be between 0 and 3600 seconds.');
+            error.statusCode = 400;
+            throw error;
+          }
+        }
+
+        const options = {
+          dryRun,
+          single: Boolean(body.single),
+          maxChapters,
+          pauseBetweenChapters,
+          pauseBetweenQuestions,
+          autoAnswers: Boolean(body.autoAnswers)
+        };
+        const job = startSolve({ targets, options });
+        sendJson(response, 202, { job: publicJob(job) });
+        return;
+      }
+
+      if (pathname === '/api/stop') {
+        const job = stopCurrentJob();
+        sendJson(response, 202, { job: publicJob(job) });
+        return;
+      }
+
+      sendJson(response, 404, { error: 'Unknown dashboard action.' });
+      return;
+    } catch (error) {
+      sendJson(response, error.statusCode || 400, { error: String(error?.message || 'Dashboard action failed.').slice(0, 1000) });
+      return;
+    }
+  }
+
+  if (request.method !== 'GET') {
+    response.writeHead(405, { Allow: 'GET, POST', 'Content-Type': 'text/plain; charset=utf-8' });
+    response.end('Method not allowed.');
+    return;
+  }
+
+  response.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+  response.end('Not found.');
+}
+
 export async function startDashboardServer({ port = 4173, open = true } = {}) {
   const html = fs.readFileSync(HTML_PATH, 'utf8');
-
   const server = createServer((request, response) => {
-    const hostname = String(request.headers.host || '').split(':')[0].replace(/^\[|\]$/gu, '').toLowerCase();
-    if (!['127.0.0.1', 'localhost'].includes(hostname) || !isLoopback(request.socket.remoteAddress)) {
-      response.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
-      response.end('Local access only.');
-      return;
-    }
-
-    const headers = {
-      'X-Content-Type-Options': 'nosniff',
-      'X-Frame-Options': 'DENY',
-      'Referrer-Policy': 'no-referrer',
-      'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
-    };
-    for (const [name, value] of Object.entries(headers)) response.setHeader(name, value);
-
-    const pathname = new URL(request.url || '/', 'http://127.0.0.1').pathname;
-    if (request.method === 'GET' && pathname === '/') {
-      response.writeHead(200, {
-        'Content-Type': 'text/html; charset=utf-8',
-        'Cache-Control': 'no-store'
-      });
-      response.end(html);
-      return;
-    }
-
-    if (request.method === 'GET' && pathname === '/api/overview') {
-      try {
-        sendJson(response, 200, buildDashboardSnapshot());
-      } catch (error) {
-        sendJson(response, 500, { error: 'Could not read local QStudy data.', detail: error.message });
+    void handleRequest(request, response, html).catch(error => {
+      if (response.headersSent) {
+        response.destroy();
+        return;
       }
-      return;
-    }
-
-    if (request.method !== 'GET') {
-      response.writeHead(405, { Allow: 'GET', 'Content-Type': 'text/plain; charset=utf-8' });
-      response.end('Method not allowed.');
-      return;
-    }
-
-    response.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-    response.end('Not found.');
+      sendJson(response, 500, { error: String(error?.message || 'Dashboard server error.').slice(0, 500) });
+    });
   });
 
   await new Promise((resolve, reject) => {
@@ -224,12 +835,16 @@ export async function startDashboardServer({ port = 4173, open = true } = {}) {
   const url = 'http://127.0.0.1:' + address.port;
   console.log('');
   console.log('QStudy local dashboard: ' + url);
-  console.log('This server is bound to 127.0.0.1 and exposes read-only local data.');
+  console.log('This server is bound to 127.0.0.1. Account and solver controls act on your local QStudy sessions.');
   console.log('Press Ctrl+C in this terminal to stop it.');
 
   if (open) openBrowser(url);
 
   const shutdown = () => {
+    if (isJobActive(currentJob) && currentJob.cancellable) {
+      currentJob.stopRequested = true;
+      for (const child of currentJob.children) terminateChildTree(child);
+    }
     server.close();
   };
   process.once('SIGINT', shutdown);
