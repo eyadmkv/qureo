@@ -453,6 +453,7 @@ export async function verifyAccountCourses(client, user, {
     unavailableCourses: 0
   };
   const selected = courseId ? [available.get(String(courseId))] : [...available.values()];
+  let browserUnavailableError = null;
 
   try {
     for (const accountCourse of selected) {
@@ -526,12 +527,18 @@ export async function verifyAccountCourses(client, user, {
             }
 
             let browserSnapshot = null;
-            let browserError = null;
-            try {
-              browserSnapshot = await browser.inspectLecture(lessonId, lessonUrl);
-            } catch (error) {
-              if (isAuthenticationError(error)) throw error;
-              browserError = error.message;
+            let browserError = browserUnavailableError;
+            if (!browserUnavailableError) {
+              try {
+                browserSnapshot = await browser.inspectLecture(lessonId, lessonUrl);
+              } catch (error) {
+                if (isAuthenticationError(error)) throw error;
+                browserError = error.message;
+                if (/Chrome or Edge was not found|requires Chrome or Edge|No active QUREO browser session|Could not prepare the hidden QUREO browser/i.test(error.message)) {
+                  browserUnavailableError = error.message;
+                  onProgress('  Hidden browser inspection is unavailable. Remaining lessons will be marked unverified without repeated browser startup attempts.');
+                }
+              }
             }
 
             const lessonAudit = analyzeLessonSnapshot({
