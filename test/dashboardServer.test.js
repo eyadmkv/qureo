@@ -134,7 +134,9 @@ test('dashboard rejects unknown mutation routes', async t => {
 
 test('embedded dashboard browser script has valid JavaScript syntax', () => {
   const html = fs.readFileSync(new URL('../src/web-dashboard.html', import.meta.url), 'utf8');
-  const match = html.match(/<script>([\\s\\S]*?)<\\/script>/u);
-  assert.ok(match, 'dashboard script element should exist');
-  assert.doesNotThrow(() => new vm.Script(match[1]));
+  const scriptStart = html.indexOf('<script>');
+  const scriptEnd = html.lastIndexOf('</script>');
+  assert.ok(scriptStart >= 0 && scriptEnd > scriptStart, 'dashboard script element should exist');
+  const script = html.slice(scriptStart + '<script>'.length, scriptEnd);
+  assert.doesNotThrow(() => new vm.Script(script));
 });
