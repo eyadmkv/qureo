@@ -60,7 +60,7 @@ test('local dashboard serves its page and read-only overview endpoint', async t 
 
   const page = await fetch(baseUrl + '/');
   assert.equal(page.status, 200);
-  assert.match(await page.text(), /QStudy workspace/);
+  assert.match(await page.text(), /Study overview/);
 
   const overview = await fetch(baseUrl + '/api/overview');
   assert.equal(overview.status, 200);
@@ -159,4 +159,14 @@ test('dashboard layout keeps navigation, responsive controls, and accessible sta
   assert.match(html, /@media \(max-width: 620px\)/);
   assert.match(html, /prefers-reduced-motion/);
   assert.match(html, /id="operationLogs" role="log"/);
+});
+
+
+test('dashboard avoids redundant KPI cards and generic solver filler', () => {
+  const html = fs.readFileSync(new URL('../src/web-dashboard.html', import.meta.url), 'utf8');
+  assert.match(html, /class="summary-strip"/);
+  assert.doesNotMatch(html, /class="metric-card"/);
+  assert.doesNotMatch(html, /Existing checkpoints remain|Execution behavior|Before you start/);
+  assert.match(html, /QUREO chapter completion, SPRIX curriculum/);
+  assert.match(html, /QUREO courses run one after another/);
 });
