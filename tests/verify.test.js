@@ -73,6 +73,29 @@ test('recognizes a completed code exercise when execution and saved code are pre
   assert.equal(exercises[0].savedAnswerBlank, false);
 });
 
+test('does not treat populated code as executed without an execution signal', () => {
+  const exercises = collectLessonExercises([{
+    payload: {
+      exercises: [{
+        id: 'js-2',
+        type: 'editor',
+        language: 'javascript',
+        title: 'Run this code',
+        progress: {
+          studentCode: 'console.log("hello");',
+          answered: true
+        }
+      }]
+    }
+  }]);
+
+  assert.equal(exercises.length, 1);
+  assert.equal(exercises[0].code, true);
+  assert.equal(exercises[0].savedAnswerKnown, true);
+  assert.equal(exercises[0].savedAnswerBlank, false);
+  assert.equal(exercises[0].status, 'unknown');
+});
+
 test('keeps a visible code editor unverified when QUREO exposes no saved state', () => {
   const result = analyzeLessonSnapshot({
     lessonId: '123',
