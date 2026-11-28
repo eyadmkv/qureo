@@ -364,7 +364,7 @@ export function analyzeLessonSnapshot({ lessonId, lecturePayload, browserSnapsho
   };
 }
 
-function extractJewelStatus(progress, resultPayload) {
+export function extractJewelStatus(progress, resultPayload) {
   const values = [];
   const flags = [];
   const visit = (value, path, depth = 0) => {
