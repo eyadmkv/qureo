@@ -114,15 +114,6 @@ qureo solve --dry-run
 sprix solve --dry-run
 ```
 
-## Package build
-
-The package exposes `qstudy`, `qureo` and `sprix`. Inspect the npm package contents before publishing:
-
-```powershell
-npm pack --dry-run
-```
-
-The package allowlist includes application source and documentation. Local account sessions, databases, answer archives and exports are kept outside the package. Publishing to npm is a separate release step.
 
 ## Local data
 

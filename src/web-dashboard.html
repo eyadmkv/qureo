@@ -63,6 +63,22 @@ body {
 button, input { font: inherit; }
 button { -webkit-tap-highlight-color: transparent; }
 a { color: inherit; text-decoration: none; }
+.skip-link {
+  position: fixed;
+  inset-block-start: 8px;
+  inset-inline-start: 8px;
+  z-index: 100;
+  padding: 9px 12px;
+  border: 1px solid hsl(var(--line-strong));
+  border-radius: 8px;
+  background: hsl(var(--surface));
+  color: hsl(var(--ink));
+  font-size: 12px;
+  font-weight: 650;
+  transform: translateY(-150%);
+  transition: transform .15s ease;
+}
+.skip-link:focus { transform: translateY(0); }
 button:focus-visible, a:focus-visible, input:focus-visible {
   outline: 2px solid hsl(var(--brand));
   outline-offset: 3px;
@@ -220,7 +236,7 @@ svg { display: block; }
 .button.primary:hover { border-color: hsl(var(--brand-strong)); background: hsl(var(--brand-strong)); }
 .button.danger { border-color: hsl(var(--danger) / .27); background: hsl(var(--danger) / .07); color: hsl(var(--danger)); }
 .button.danger:hover { border-color: hsl(var(--danger) / .5); background: hsl(var(--danger) / .13); }
-.button.small { min-height: 31px; padding: 6px 9px; font-size: 10px; }
+.button.small { min-height: 31px; padding: 6px 9px; font-size: 11px; }
 .button:disabled, .icon-button:disabled { opacity: .42; cursor: not-allowed; transform: none; }
 .main-content { width: min(1500px, 100%); margin: 0 auto; padding: 34px clamp(22px, 4vw, 54px) 54px; }
 .page-intro {
@@ -230,7 +246,7 @@ svg { display: block; }
 }
 h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-spacing: -.055em; font-weight: 760; }
 .page-intro p { margin: 9px 0 0; color: hsl(var(--ink-muted)); font-size: 12px; }
-.updated-wrap { display: inline-flex; align-items: center; gap: 8px; max-width: 240px; color: hsl(var(--ink-muted)); font-size: 10px; text-align: right; }
+.updated-wrap { display: inline-flex; align-items: center; gap: 8px; max-width: 240px; color: hsl(var(--ink-muted)); font-size: 11px; text-align: right; }
 .updated-wrap .dot { width: 5px; height: 5px; box-shadow: none; }
 .error-banner {
   display: none; margin: 0 0 17px; padding: 12px 14px;
@@ -239,15 +255,35 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
   color: hsl(var(--danger)); font-size: 12px;
 }
 .error-banner.visible { display: block; }
-.metric-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 36px; }
-.metric-card {
-  min-width: 0; padding: 17px 18px 16px;
-  border: 1px solid hsl(var(--line)); border-radius: 12px;
-  background: hsl(var(--surface));
+.summary-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-bottom: 36px;
+  padding: 13px 0;
+  border-block: 1px solid hsl(var(--line));
 }
-.metric-label { color: hsl(var(--ink-muted)); font-size: 10px; font-weight: 620; }
-.metric-value { margin-top: 10px; color: hsl(var(--ink)); font-size: 27px; line-height: 1; font-weight: 760; letter-spacing: -.045em; font-variant-numeric: tabular-nums; }
-.metric-foot { margin-top: 9px; color: hsl(var(--ink-muted)); font-size: 10px; }
+.summary-item {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 16px;
+  border-inline-end: 1px solid hsl(var(--line));
+}
+.summary-item:first-child { padding-inline-start: 0; }
+.summary-item:last-child { border-inline-end: 0; }
+.summary-value {
+  flex: 0 0 auto;
+  color: hsl(var(--ink));
+  font-size: 22px;
+  line-height: 1;
+  font-weight: 760;
+  letter-spacing: -.04em;
+  font-variant-numeric: tabular-nums;
+}
+.summary-copy { min-width: 0; display: grid; gap: 3px; }
+.summary-label { color: hsl(var(--ink-soft)); font-size: 11px; font-weight: 620; line-height: 1.3; }
+.summary-foot { color: hsl(var(--ink-muted)); font-size: 10px; line-height: 1.35; }
 .section-block { margin-top: 39px; scroll-margin-top: 88px; }
 .section-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 15px; }
 .section-heading h2 { margin: 0; font-size: 18px; font-weight: 730; letter-spacing: -.035em; }
@@ -261,7 +297,7 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
 }
 .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
 .panel-title { margin: 0; color: hsl(var(--ink)); font-size: 13px; font-weight: 710; letter-spacing: -.015em; }
-.panel-note { color: hsl(var(--ink-muted)); font-size: 10px; }
+.panel-note { color: hsl(var(--ink-muted)); font-size: 11px; }
 .account-layout { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(310px, .9fr); gap: 13px; align-items: stretch; }
 .account-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .service-card {
@@ -275,19 +311,19 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
   display: inline-flex; align-items: center; justify-content: center;
   padding: 4px 8px; border-radius: 6px;
   background: hsl(var(--surface-muted)); color: hsl(var(--ink-muted));
-  font-size: 9px; font-weight: 710; white-space: nowrap;
+  font-size: 10px; font-weight: 710; white-space: nowrap;
 }
 .state.ok { background: hsl(var(--success) / .12); color: hsl(var(--success)); }
 .state.off { background: hsl(var(--warning) / .12); color: hsl(var(--warning)); }
 .service-stat { margin-top: 20px; font-size: 25px; line-height: 1.05; font-weight: 760; letter-spacing: -.045em; font-variant-numeric: tabular-nums; }
-.service-caption { margin-top: 5px; color: hsl(var(--ink-muted)); font-size: 10px; }
-.service-sub { min-height: 39px; margin-top: 13px; color: hsl(var(--ink-soft)); font-size: 10px; line-height: 1.5; overflow-wrap: anywhere; }
+.service-caption { margin-top: 5px; color: hsl(var(--ink-muted)); font-size: 11px; }
+.service-sub { min-height: 39px; margin-top: 13px; color: hsl(var(--ink-soft)); font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
 .service-actions { display: flex; gap: 7px; flex-wrap: wrap; margin-top: 14px; padding-top: 12px; border-top: 1px solid hsl(var(--line)); }
 .connect-panel { display: flex; flex-direction: column; }
 .connect-panel .panel-head { margin-bottom: 12px; }
 .field-stack { display: grid; gap: 11px; }
 .field { display: grid; gap: 6px; min-width: 0; }
-.field-label { color: hsl(var(--ink-soft)); font-size: 10px; font-weight: 650; }
+.field-label { color: hsl(var(--ink-soft)); font-size: 11px; font-weight: 650; }
 .text-input {
   width: 100%; min-width: 0; min-height: 39px; padding: 9px 11px;
   border: 1px solid hsl(var(--line)); border-radius: 9px;
@@ -298,13 +334,13 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
 .text-input:hover { border-color: hsl(var(--line-strong)); }
 .text-input:focus { border-color: hsl(var(--brand)); box-shadow: 0 0 0 3px hsl(var(--brand) / .12); }
 .text-input::placeholder { color: hsl(var(--ink-muted) / .75); }
-.field-note { color: hsl(var(--ink-muted)); font-size: 10px; line-height: 1.55; }
+.field-note { color: hsl(var(--ink-muted)); font-size: 11px; line-height: 1.55; }
 .button-row { display: flex; flex-wrap: wrap; gap: 7px; }
 .connect-actions { margin-top: 2px; }
-.security-note {
+ .security-note {
   display: flex; gap: 8px; align-items: flex-start;
   margin-top: auto; padding-top: 14px;
-  color: hsl(var(--ink-muted)); font-size: 10px; line-height: 1.55;
+  color: hsl(var(--ink-muted)); font-size: 11px; line-height: 1.55;
 }
 .security-note svg { width: 14px; height: 14px; margin-top: 1px; flex: 0 0 auto; color: hsl(var(--brand)); }
 .account-toolbar {
@@ -313,12 +349,12 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
   border: 1px solid hsl(var(--line)); border-radius: 11px;
   background: hsl(var(--surface-raised));
 }
-.account-toolbar p { margin: 0; color: hsl(var(--ink-muted)); font-size: 10px; }
+.account-toolbar p { margin: 0; color: hsl(var(--ink-muted)); font-size: 11px; }
 .toolbar-actions { display: flex; flex-wrap: wrap; gap: 7px; }
 .solver-layout { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(245px, .65fr); gap: 13px; align-items: stretch; }
 .solver-panel { padding: 20px; }
 .solver-panel .panel-head { margin-bottom: 8px; }
-.solver-intro { margin: 0 0 15px; color: hsl(var(--ink-muted)); font-size: 10px; }
+.solver-intro { margin: 0 0 15px; color: hsl(var(--ink-muted)); font-size: 11px; }
 .option-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
 .check-option {
   min-width: 0; min-height: 76px;
@@ -326,7 +362,7 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
   padding: 12px;
   border: 1px solid hsl(var(--line)); border-radius: 10px;
   background: hsl(var(--surface-raised)); color: hsl(var(--ink-muted));
-  font-size: 10px; line-height: 1.5; cursor: pointer;
+  font-size: 11px; line-height: 1.5; cursor: pointer;
   transition: background .16s ease, border-color .16s ease;
 }
 .check-option:hover { border-color: hsl(var(--line-strong)); }
@@ -334,10 +370,17 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
 .check-option input { margin: 2px 0 0; accent-color: hsl(var(--brand)); flex: 0 0 auto; }
 .check-option strong { display: block; margin-bottom: 3px; color: hsl(var(--ink)); font-size: 11px; }
 .solver-flags { display: flex; flex-wrap: wrap; gap: 15px; margin: 15px 0; }
-.solver-flag { display: inline-flex; align-items: center; gap: 7px; color: hsl(var(--ink-soft)); font-size: 10px; cursor: pointer; }
+.solver-flag { display: inline-flex; align-items: center; gap: 7px; color: hsl(var(--ink-soft)); font-size: 11px; cursor: pointer; }
 .solver-flag input { accent-color: hsl(var(--brand)); }
 .solver-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; margin-top: 13px; }
+.target-group { min-width: 0; margin: 0; padding: 0; border: 0; }
+.target-group legend { margin: 0 0 9px; padding: 0; color: hsl(var(--ink-soft)); font-size: 11px; font-weight: 650; }
 .solver-fields .text-input { min-height: 37px; }
+.advanced-options { margin-top: 13px; padding-top: 12px; border-top: 1px solid hsl(var(--line)); }
+.advanced-options summary { width: fit-content; color: hsl(var(--ink-soft)); font-size: 11px; font-weight: 650; cursor: pointer; }
+.advanced-options summary:hover { color: hsl(var(--ink)); }
+.advanced-options summary:focus-visible { outline: 2px solid hsl(var(--brand)); outline-offset: 4px; border-radius: 3px; }
+.advanced-options-body { display: grid; gap: 12px; padding-top: 13px; }
 .solver-bottom {
   display: flex; align-items: center; justify-content: space-between; gap: 14px;
   margin-top: 16px; padding-top: 15px; border-top: 1px solid hsl(var(--line));
@@ -348,27 +391,14 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
   margin-top: 13px; padding: 10px 12px;
   border: 1px solid hsl(var(--warning) / .32); border-radius: 9px;
   background: hsl(var(--warning) / .08); color: hsl(var(--warning));
-  font-size: 10px; line-height: 1.55;
+  font-size: 11px; line-height: 1.55;
 }
 .run-warning[hidden] { display: none; }
-.solver-aside { display: grid; align-content: start; gap: 12px; }
-.execution-list { display: grid; gap: 12px; }
-.execution-row { display: flex; align-items: flex-start; gap: 10px; }
-.execution-mark {
-  width: 24px; height: 24px; flex: 0 0 auto;
-  display: grid; place-items: center; border-radius: 7px;
-  background: hsl(var(--brand) / .1); color: hsl(var(--brand));
-}
-.execution-mark svg { width: 13px; height: 13px; }
-.execution-row strong { display: block; color: hsl(var(--ink)); font-size: 10px; font-weight: 680; }
-.execution-row span { display: block; margin-top: 2px; color: hsl(var(--ink-muted)); font-size: 9px; line-height: 1.5; }
-.safety-copy { margin: 0; color: hsl(var(--ink-muted)); font-size: 10px; line-height: 1.6; }
-.safety-copy strong { color: hsl(var(--ink-soft)); font-weight: 680; }
 .operation-panel { padding: 18px; }
 .job-toolbar { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
 .job-meta { display: grid; gap: 4px; min-width: 0; }
 .job-title { font-size: 13px; font-weight: 730; }
-.job-detail { color: hsl(var(--ink-muted)); font-size: 10px; overflow-wrap: anywhere; }
+.job-detail { color: hsl(var(--ink-muted)); font-size: 11px; overflow-wrap: anywhere; }
 .job-status { min-height: 24px; flex: 0 0 auto; text-transform: uppercase; letter-spacing: .04em; }
 .job-status.running, .job-status.stopping, .job-status.queued { background: hsl(var(--warning) / .12); color: hsl(var(--warning)); }
 .job-status.completed { background: hsl(var(--success) / .12); color: hsl(var(--success)); }
@@ -376,7 +406,7 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
 .job-status.cancelled { background: hsl(var(--surface-muted)); color: hsl(var(--ink-muted)); }
 .operation-actions { display: flex; align-items: center; gap: 8px; }
 .task-list { display: flex; flex-wrap: wrap; gap: 7px; margin: 13px 0; }
-.task-chip { padding: 4px 8px; border: 1px solid hsl(var(--line)); border-radius: 6px; color: hsl(var(--ink-muted)); font-size: 9px; }
+.task-chip { padding: 4px 8px; border: 1px solid hsl(var(--line)); border-radius: 6px; color: hsl(var(--ink-muted)); font-size: 10px; }
 .task-chip.completed { border-color: hsl(var(--success) / .32); color: hsl(var(--success)); }
 .task-chip.failed, .task-chip.cancelled { border-color: hsl(var(--danger) / .32); color: hsl(var(--danger)); }
 .console {
@@ -402,34 +432,34 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
 .course-list, .unit-list { display: grid; gap: 15px; }
 .course-row, .unit-row { min-width: 0; }
 .course-info { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; margin-bottom: 7px; }
-.course-name { min-width: 0; color: hsl(var(--ink-soft)); font-size: 10px; font-weight: 610; overflow-wrap: anywhere; }
-.course-count { color: hsl(var(--ink-muted)); font-size: 9px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.course-name { min-width: 0; color: hsl(var(--ink-soft)); font-size: 11px; font-weight: 610; overflow-wrap: anywhere; }
+.course-count { color: hsl(var(--ink-muted)); font-size: 10px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .track { width: 100%; height: 6px; overflow: hidden; border-radius: 99px; background: hsl(var(--surface-muted)); }
 .fill { height: 100%; border-radius: inherit; background: hsl(var(--brand)); transition: width .25s ease; }
 .fill.blue { background: hsl(var(--blue)); }
-.empty { padding: 15px; border: 1px dashed hsl(var(--line-strong)); border-radius: 9px; color: hsl(var(--ink-muted)); font-size: 10px; line-height: 1.6; }
+.empty { padding: 15px; border: 1px dashed hsl(var(--line-strong)); border-radius: 9px; color: hsl(var(--ink-muted)); font-size: 11px; line-height: 1.6; }
 .empty strong { display: block; margin-bottom: 4px; color: hsl(var(--ink-soft)); }
-.synced-at { color: hsl(var(--ink-muted)); font-size: 9px; }
+.synced-at { color: hsl(var(--ink-muted)); font-size: 10px; }
 .detail-grid { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 13px; margin-top: 13px; }
 .data-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
 .data-item { min-width: 0; padding: 12px; border: 1px solid hsl(var(--line)); border-radius: 9px; background: hsl(var(--surface-raised)); }
 .data-value { color: hsl(var(--ink)); font-size: 19px; font-weight: 750; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
-.data-label { margin-top: 3px; color: hsl(var(--ink-muted)); font-size: 9px; }
+.data-label { margin-top: 3px; color: hsl(var(--ink-muted)); font-size: 10px; }
 .checkpoint { padding: 2px 0 2px 12px; border-left: 1px solid hsl(var(--brand)); }
 .checkpoint-state { color: hsl(var(--ink)); font-size: 11px; font-weight: 690; text-transform: capitalize; }
-.checkpoint-detail { margin-top: 5px; color: hsl(var(--ink-muted)); font-size: 10px; line-height: 1.6; overflow-wrap: anywhere; }
+.checkpoint-detail { margin-top: 5px; color: hsl(var(--ink-muted)); font-size: 11px; line-height: 1.6; overflow-wrap: anywhere; }
 .activity { display: grid; }
 .activity-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; padding: 10px 0; border-bottom: 1px solid hsl(var(--line)); }
 .activity-row:first-child { padding-top: 0; }
 .activity-row:last-child { border-bottom: 0; padding-bottom: 0; }
-.activity-command { color: hsl(var(--ink-soft)); font-size: 10px; overflow-wrap: anywhere; }
-.activity-time { flex: 0 0 auto; color: hsl(var(--ink-muted)); font-size: 9px; white-space: nowrap; }
+.activity-command { color: hsl(var(--ink-soft)); font-size: 11px; overflow-wrap: anywhere; }
+.activity-time { flex: 0 0 auto; color: hsl(var(--ink-muted)); font-size: 10px; white-space: nowrap; }
 .history-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .footer {
   display: flex; align-items: center; justify-content: space-between; gap: 14px;
   margin-top: 31px; padding-top: 16px;
   border-top: 1px solid hsl(var(--line));
-  color: hsl(var(--ink-muted)); font-size: 9px;
+  color: hsl(var(--ink-muted)); font-size: 10px;
 }
 .toast {
   position: fixed; left: 50%; bottom: 22px; z-index: 50;
@@ -466,16 +496,15 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
   .nav-link[aria-current="page"]::before { left: 9px; right: 9px; top: auto; bottom: -1px; width: auto; height: 2px; }
   .topbar { top: 108px; }
   .solver-layout { grid-template-columns: minmax(0, 1fr); }
-  .solver-aside { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 620px) {
   .sidebar { padding: 10px 14px 8px; }
   .brand-mark { width: 34px; height: 34px; border-radius: 10px; }
   .brand-caption { display: none; }
   .primary-nav { gap: 3px; margin-top: 8px; }
-  .nav-link { gap: 7px; padding: 7px 8px; font-size: 9px; }
+  .nav-link { gap: 7px; padding: 7px 8px; font-size: 10px; }
   .nav-icon { width: 14px; height: 14px; }
-  .topbar { top: 96px; height: 57px; padding: 0 14px; }
+  .topbar { position: static; height: 57px; padding: 0 14px; }
   .crumbs { font-size: 10px; }
   .local-indicator { display: none; }
   .header-actions { gap: 7px; }
@@ -486,14 +515,16 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
   h1 { font-size: 29px; }
   .page-intro p { max-width: 420px; }
   .updated-wrap { margin-top: 12px; text-align: left; }
-  .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 29px; }
-  .metric-card { padding: 13px; }
-  .metric-value { font-size: 23px; }
+  .summary-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 15px; margin-bottom: 29px; }
+  .summary-item { padding: 3px 10px; }
+  .summary-item:nth-child(2) { border-inline-end: 0; }
+  .summary-item:nth-child(3) { padding-inline-start: 0; }
+  .summary-value { font-size: 21px; }
   .section-block { margin-top: 31px; }
   .section-heading { align-items: flex-start; }
   .section-heading h2 { font-size: 16px; }
   .panel { padding: 15px; }
-  .account-cards, .progress-grid, .detail-grid, .solver-aside { grid-template-columns: minmax(0, 1fr); }
+  .account-cards, .progress-grid, .detail-grid { grid-template-columns: minmax(0, 1fr); }
   .service-card { padding: 15px; }
   .account-toolbar { align-items: flex-start; flex-direction: column; }
   .toolbar-actions { width: 100%; }
@@ -515,10 +546,7 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
 }
 @media (max-width: 390px) {
   .nav-link { gap: 5px; padding-inline: 6px; }
-  .nav-link span:last-child { font-size: 8px; }
-  .metric-card { padding: 11px; }
-  .metric-label { font-size: 9px; }
-  .metric-value { font-size: 21px; }
+  .nav-link span:last-child { font-size: 9px; }
   .operation-actions .button { padding-inline: 8px; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -529,6 +557,7 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
 </head>
 
 <body>
+  <a class="skip-link" href="#mainContent">Skip to main content</a>
   <div class="app-shell">
     <aside class="sidebar" aria-label="Primary navigation">
       <div class="brand">
@@ -537,7 +566,7 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
         </span>
         <span class="brand-copy">
           <span class="brand-name">QStudy</span>
-          <span class="brand-caption">Local learning workspace</span>
+          <span class="brand-caption">QUREO + SPRIX CLI</span>
         </span>
       </div>
 
@@ -574,7 +603,7 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
           <strong>Your data stays here</strong>
           <p>Sessions and study records stay on this device. The dashboard has no analytics or external assets.</p>
         </div>
-        <div class="sidebar-meta"><span>QStudy v0.6.0</span><span class="dot" aria-label="Local service active"></span></div>
+        
       </div>
     </aside>
 
@@ -597,35 +626,43 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
       <main class="main-content" id="mainContent">
         <section class="page-intro" id="overview" data-nav-section data-section-name="Overview">
           <div>
-            <h1>QStudy workspace</h1>
-            <p>Manage your accounts, monitor course progress, and run local study workflows.</p>
+            <h1>Study overview</h1>
+            <p>QUREO chapter completion, SPRIX curriculum, and study data saved on this device.</p>
           </div>
           <div class="updated-wrap"><span class="dot"></span><span id="updatedAt">Reading local data…</span></div>
         </section>
 
         <div class="error-banner" id="errorBanner" role="alert"></div>
 
-        <section class="metric-grid" aria-label="Learning statistics">
-          <article class="metric-card">
-            <div class="metric-label">QUREO chapters completed</div>
-            <div class="metric-value" id="qureoCompleted">—</div>
-            <div class="metric-foot" id="qureoTotal">Waiting for cached progress</div>
-          </article>
-          <article class="metric-card">
-            <div class="metric-label">SPRIX items completed</div>
-            <div class="metric-value" id="sprixCompleted">—</div>
-            <div class="metric-foot" id="sprixTotal">Waiting for curriculum snapshot</div>
-          </article>
-          <article class="metric-card">
-            <div class="metric-label">Cached questions</div>
-            <div class="metric-value" id="cachedQuestions">—</div>
-            <div class="metric-foot">QUREO local database</div>
-          </article>
-          <article class="metric-card">
-            <div class="metric-label">Saved answers</div>
-            <div class="metric-value" id="savedAnswers">—</div>
-            <div class="metric-foot">Personal answer records</div>
-          </article>
+        <section class="summary-strip" aria-label="Learning statistics">
+          <div class="summary-item">
+            <strong class="summary-value" id="qureoCompleted">—</strong>
+            <div class="summary-copy">
+              <span class="summary-label">QUREO chapters completed</span>
+              <span class="summary-foot" id="qureoTotal">Waiting for cached progress</span>
+            </div>
+          </div>
+          <div class="summary-item">
+            <strong class="summary-value" id="sprixCompleted">—</strong>
+            <div class="summary-copy">
+              <span class="summary-label">SPRIX items completed</span>
+              <span class="summary-foot" id="sprixTotal">Waiting for curriculum snapshot</span>
+            </div>
+          </div>
+          <div class="summary-item">
+            <strong class="summary-value" id="cachedQuestions">—</strong>
+            <div class="summary-copy">
+              <span class="summary-label">Cached questions</span>
+              <span class="summary-foot">QUREO local database</span>
+            </div>
+          </div>
+          <div class="summary-item">
+            <strong class="summary-value" id="savedAnswers">—</strong>
+            <div class="summary-copy">
+              <span class="summary-label">Saved answers</span>
+              <span class="summary-foot">Personal answer records</span>
+            </div>
+          </div>
         </section>
 
         <section class="section-block" id="accounts" data-nav-section data-section-name="Accounts" aria-labelledby="accountsTitle">
@@ -718,40 +755,48 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
                 <h3 class="panel-title">Configure a run</h3>
                 <span class="panel-note" id="selectedTargets">1 target selected</span>
               </div>
-              <p class="solver-intro">Choose one or more targets. QUREO courses run sequentially; SPRIX can run alongside QUREO.</p>
-              <div class="option-grid">
-                <label class="check-option">
-                  <input type="checkbox" id="targetJavascript" checked>
-                  <span><strong>JavaScript</strong>QUREO course</span>
-                </label>
-                <label class="check-option">
-                  <input type="checkbox" id="targetPython">
-                  <span><strong>Python</strong>QUREO course</span>
-                </label>
-                <label class="check-option">
-                  <input type="checkbox" id="targetSprix">
-                  <span><strong>SPRIX</strong>Financial literacy</span>
-                </label>
-              </div>
+              <p class="solver-intro">QUREO courses run one after another. SPRIX can run at the same time as QUREO.</p>
+              <fieldset class="target-group">
+                <legend>Courses</legend>
+                <div class="option-grid">
+                  <label class="check-option">
+                    <input type="checkbox" id="targetJavascript" checked>
+                    <span><strong>JavaScript</strong>QUREO course</span>
+                  </label>
+                  <label class="check-option">
+                    <input type="checkbox" id="targetPython">
+                    <span><strong>Python</strong>QUREO course</span>
+                  </label>
+                  <label class="check-option">
+                    <input type="checkbox" id="targetSprix">
+                    <span><strong>SPRIX</strong>Financial literacy</span>
+                  </label>
+                </div>
+              </fieldset>
               <div class="run-warning" id="sprixWarning" hidden>SPRIX’s course-wide workflow may start and submit tests for grading. Review the preview output and selected course scope before starting a real run.</div>
               <div class="solver-flags">
                 <label class="solver-flag"><input type="checkbox" id="singleChapter"> First unfinished chapter only</label>
-                <label class="solver-flag"><input type="checkbox" id="pythonAutoAnswers"> Python guide matching</label>
               </div>
-              <div class="solver-fields">
-                <label class="field">
-                  <span class="field-label">Maximum chapters per course</span>
-                  <input class="text-input" id="maxChapters" type="number" min="1" max="500" step="1" placeholder="No limit">
-                </label>
-                <label class="field">
-                  <span class="field-label">Pause between chapters (sec)</span>
-                  <input class="text-input" id="pauseChapters" type="number" min="0" max="3600" step="0.5" value="0">
-                </label>
-                <label class="field">
-                  <span class="field-label">Pause between answers (sec)</span>
-                  <input class="text-input" id="pauseQuestions" type="number" min="0" max="3600" step="0.5" value="0">
-                </label>
-              </div>
+              <details class="advanced-options">
+                <summary>Advanced options</summary>
+                <div class="advanced-options-body">
+                  <label class="solver-flag"><input type="checkbox" id="pythonAutoAnswers"> Python guide matching</label>
+                  <div class="solver-fields">
+                    <label class="field">
+                      <span class="field-label">Maximum chapters per course</span>
+                      <input class="text-input" id="maxChapters" type="number" min="1" max="500" step="1" placeholder="No limit">
+                    </label>
+                    <label class="field">
+                      <span class="field-label">Pause between chapters (sec)</span>
+                      <input class="text-input" id="pauseChapters" type="number" min="0" max="3600" step="0.5" value="0">
+                    </label>
+                    <label class="field">
+                      <span class="field-label">Pause between answers (sec)</span>
+                      <input class="text-input" id="pauseQuestions" type="number" min="0" max="3600" step="0.5" value="0">
+                    </label>
+                  </div>
+                </div>
+              </details>
               <div class="solver-bottom">
                 <p class="field-note">A real run submits answers and may update course progress. Start with a preview to inspect the selected work.</p>
                 <div class="solver-actions">
@@ -761,29 +806,7 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
               </div>
             </article>
 
-            <div class="solver-aside">
-              <article class="panel">
-                <div class="panel-head"><h3 class="panel-title">Execution behavior</h3></div>
-                <div class="execution-list">
-                  <div class="execution-row">
-                    <span class="execution-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg></span>
-                    <div><strong>QUREO runs in sequence</strong><span>JavaScript and Python workers run one after another.</span></div>
-                  </div>
-                  <div class="execution-row">
-                    <span class="execution-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 8h8v8H8zM4 4h4M16 4h4v4M4 16v4h4M20 16v4h-4"/></svg></span>
-                    <div><strong>SPRIX can run alongside</strong><span>Its worker runs concurrently with selected QUREO work.</span></div>
-                  </div>
-                  <div class="execution-row">
-                    <span class="execution-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m8.5 12 2.2 2.2 4.8-4.8"/></svg></span>
-                    <div><strong>Existing checkpoints remain</strong><span>Progress and local answer data continue using the CLI storage layer.</span></div>
-                  </div>
-                </div>
-              </article>
-              <article class="panel">
-                <div class="panel-head"><h3 class="panel-title">Before you start</h3></div>
-                <p class="safety-copy">Use <strong>Preview run</strong> to inspect the targets and scope. A stop request terminates local worker processes, but a platform may already have accepted an in-flight request. Sync and check progress before retrying.</p>
-              </article>
-            </div>
+            
           </div>
         </section>
 
@@ -801,12 +824,12 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
                 <div class="job-detail" id="jobDetail">No operation started in this dashboard session.</div>
               </div>
               <div class="operation-actions">
-                <span class="job-status" id="jobStatus">Idle</span>
+                <span class="job-status" id="jobStatus" role="status" aria-live="polite" aria-atomic="true">Idle</span>
                 <button class="button small danger" id="stopJobButton" type="button" disabled>Stop run</button>
               </div>
             </div>
             <div class="task-list" id="jobTasks"></div>
-            <div class="console" id="operationLogs" role="log" aria-label="Operation output" aria-live="polite" aria-relevant="additions text"><span class="console-empty">Login, sync, validate, or start a solver to see its output here.</span></div>
+            <div class="console" id="operationLogs" role="log" aria-label="Operation output" aria-live="off"><span class="console-empty">Login, sync, validate, or start a solver to see its output here.</span></div>
           </article>
         </section>
 
@@ -871,7 +894,7 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
 
         <footer class="footer">
           <span>QStudy v0.6.0 · Local dashboard</span>
-          <span>Runs on 127.0.0.1 · No analytics · No external assets</span>
+          <span>Local browser dashboard</span>
         </footer>
       </main>
     </div>
