@@ -120,7 +120,7 @@ function statusOf(record) {
   const falseFlags = [
     'completed', 'is_completed', 'solved', 'is_solved', 'passed', 'is_passed',
     'submitted', 'is_submitted', 'answered', 'is_answered', 'executed', 'is_executed',
-    'correct', 'is_correct'
+    'is_correct'
   ];
   if (falseFlags.some(key => values.get(key) === false || values.get(key) === 0)) return 'incomplete';
   if (falseFlags.some(key => values.get(key) === true || values.get(key) === 1)) return 'complete';
@@ -146,33 +146,36 @@ function isExerciseRecord(value, parentKey) {
     (EXERCISE_ARRAY_KEYS.has(normalizedKey(parentKey)) && hasId && (hasPrompt || type || keys.some(key => SAVED_ANSWER_KEYS.has(key))));
 }
 
+function studentContainers(record) {
+  const keys = new Set(['student', 'user', 'attempt', 'attempts', 'progress', 'submission', 'submissions', 'response', 'responses', 'student_progress']);
+  return Object.entries(record || {}).flatMap(([key, value]) => {
+    if (!keys.has(normalizedKey(key)) || !value || typeof value !== 'object') return [];
+    return (Array.isArray(value) ? value : [value]).filter(item => item && typeof item === 'object' && !Array.isArray(item));
+  });
+}
+
 function executionStatusOf(record) {
   const executionFlags = [
     'executed', 'is_executed', 'ran', 'has_run', 'is_run',
     'execution_completed', 'completed', 'is_completed', 'passed', 'is_passed', 'correct', 'is_correct'
   ];
-  const containers = [record, ...Object.entries(record || {})
-    .filter(([key, value]) =>
-      ['student', 'user', 'attempt', 'progress', 'submission', 'response', 'student_progress'].includes(normalizedKey(key)) &&
-      value && typeof value === 'object' && !Array.isArray(value)
-    )
-    .map(([, value]) => value)];
+  const containers = [record, ...studentContainers(record)];
+  let confirmedExecution = false;
   for (const container of containers) {
     const values = new Map(Object.entries(container).map(([key, value]) => [normalizedKey(key), value]));
     if (executionFlags.some(key => values.get(key) === false || values.get(key) === 0)) return 'incomplete';
-    if (executionFlags.some(key => values.get(key) === true || values.get(key) === 1)) return 'complete';
-    if (values.get('executed_at') || values.get('run_at') || values.get('last_run_at')) return 'complete';
+    if (executionFlags.some(key => values.get(key) === true || values.get(key) === 1)) confirmedExecution = true;
+    if (values.get('executed_at') || values.get('run_at') || values.get('last_run_at')) confirmedExecution = true;
     const state = normalizedKey(values.get('execution_status') ?? values.get('status') ?? values.get('state'));
     if (['executed', 'ran', 'run', 'passed', 'correct', 'completed', 'complete', 'success'].includes(state)) {
-      return 'complete';
+      confirmedExecution = true;
     }
     if (['not_run', 'not_executed', 'unrun', 'not_started', 'incomplete', 'pending', 'incorrect', 'failed'].includes(state)) {
       return 'incomplete';
     }
   }
-  return 'unknown';
+  return confirmedExecution ? 'complete' : 'unknown';
 }
-
 function savedAnswerState(record, codeExercise) {
   const entries = Object.entries(record || {}).map(([key, value]) => [normalizedKey(key), value]);
   for (const [key, value] of entries) {
@@ -180,13 +183,11 @@ function savedAnswerState(record, codeExercise) {
       return { known: true, blank: isEmptyAnswer(value), field: key };
     }
   }
-  for (const [containerKey, container] of entries) {
-    if (!['student', 'user', 'attempt', 'progress', 'submission', 'response', 'student_progress'].includes(containerKey) ||
-        !container || typeof container !== 'object' || Array.isArray(container)) continue;
+  for (const container of studentContainers(record)) {
     for (const [nestedKey, nestedValue] of Object.entries(container)) {
       const normalized = normalizedKey(nestedKey);
       if (['answer', 'answer_code', 'code', 'solution', 'solution_code', 'user_code', 'student_code'].includes(normalized)) {
-        return { known: true, blank: isEmptyAnswer(nestedValue), field: containerKey + '.' + normalized };
+        return { known: true, blank: isEmptyAnswer(nestedValue), field: normalized };
       }
     }
   }
@@ -229,12 +230,7 @@ export function collectLessonExercises(payloads) {
         Object.keys(value).some(key => /code_editor|programming_task|student_code|user_code/i.test(key));
       const answer = savedAnswerState(value, code);
       const directStatus = statusOf(value);
-      const nestedStatuses = Object.entries(value)
-        .filter(([key, nested]) =>
-          ['student', 'user', 'attempt', 'progress', 'submission', 'response', 'student_progress'].includes(normalizedKey(key)) &&
-          nested && typeof nested === 'object' && !Array.isArray(nested)
-        )
-        .map(([, nested]) => statusOf(nested));
+      const nestedStatuses = studentContainers(value).map(nested => statusOf(nested));
       const generalStatus = directStatus !== 'unknown'
         ? directStatus
         : nestedStatuses.includes('incomplete')
