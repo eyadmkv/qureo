@@ -136,9 +136,66 @@
     .toast.show { opacity: 1; transform: translate(-50%, 0); }
     .error-banner { display: none; margin-bottom: 16px; padding: 12px 14px; border-radius: 10px; border: 1px solid rgba(239,133,133,.35); color: #ffc0c0; background: rgba(239,133,133,.08); }
     .error-banner.visible { display: block; }
+    .control-grid, .action-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px; margin-bottom: 15px; }
+    .control-grid { margin-top: 4px; }
+    .field-stack { display: grid; gap: 11px; }
+    .field { display: grid; gap: 5px; min-width: 0; }
+    .field-label { color: var(--soft); font-size: 11px; font-weight: 600; }
+    .text-input {
+      width: 100%; min-height: 39px; border: 1px solid var(--line); border-radius: 9px;
+      background: #0d141c; color: var(--text); padding: 9px 11px; font: inherit;
+      outline: none;
+    }
+    .text-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(103,212,202,.1); }
+    .text-input::placeholder { color: #627181; }
+    .button-row { display: flex; flex-wrap: wrap; gap: 8px; }
+    .button.small { padding: 6px 9px; font-size: 11px; }
+    .button.danger { color: #f0a1a1; border-color: rgba(239,133,133,.3); background: rgba(239,133,133,.06); }
+    .button.danger:hover { background: rgba(239,133,133,.12); border-color: rgba(239,133,133,.6); }
+    .button:disabled { opacity: .42; cursor: not-allowed; }
+    .subsection { padding-top: 14px; margin-top: 14px; border-top: 1px solid rgba(139,154,169,.13); }
+    .subsection-title { margin: 0 0 9px; color: var(--soft); font-size: 11px; font-weight: 700; }
+    .field-note { color: var(--muted); font-size: 10px; line-height: 1.5; }
+    .option-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .check-option {
+      display: flex; align-items: flex-start; gap: 8px; min-height: 62px; padding: 10px;
+      border: 1px solid var(--line); border-radius: 10px; background: rgba(255,255,255,.018);
+      color: var(--soft); cursor: pointer; font-size: 11px;
+    }
+    .check-option input { margin: 2px 0 0; accent-color: var(--accent); flex: 0 0 auto; }
+    .check-option strong { display: block; color: var(--text); font-size: 12px; }
+    .solver-flags { display: flex; flex-wrap: wrap; gap: 14px; margin: 12px 0; }
+    .solver-flag { display: inline-flex; align-items: center; gap: 7px; color: var(--soft); font-size: 11px; }
+    .solver-flag input { accent-color: var(--accent); }
+    .solver-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; margin-top: 12px; }
+    .service-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
+    .job-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+    .job-meta { display: grid; gap: 3px; min-width: 0; }
+    .job-title { font-size: 12px; font-weight: 700; }
+    .job-detail { color: var(--muted); font-size: 10px; overflow-wrap: anywhere; }
+    .job-status { flex: 0 0 auto; border-radius: 999px; padding: 5px 9px; color: var(--muted); background: rgba(139,154,169,.1); font-size: 10px; font-weight: 700; text-transform: uppercase; }
+    .job-status.running, .job-status.stopping { color: var(--amber); background: rgba(230,187,112,.1); }
+    .job-status.completed { color: var(--green); background: rgba(116,214,162,.1); }
+    .job-status.failed, .job-status.partial { color: var(--red); background: rgba(239,133,133,.1); }
+    .task-list { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 12px; }
+    .task-chip { padding: 4px 8px; border: 1px solid var(--line); border-radius: 7px; color: var(--muted); font-size: 10px; }
+    .task-chip.completed { color: var(--green); border-color: rgba(116,214,162,.3); }
+    .task-chip.failed, .task-chip.cancelled { color: var(--red); border-color: rgba(239,133,133,.3); }
+    .console {
+      min-height: 180px; max-height: 360px; overflow: auto; padding: 12px;
+      border: 1px solid #25313d; border-radius: 10px; background: #080d12;
+      color: #bac8d4; font: 11px/1.65 ui-monospace, SFMono-Regular, Consolas, monospace;
+      white-space: pre-wrap; overflow-wrap: anywhere;
+    }
+    .console-line { display: block; }
+    .console-line.error { color: #f09b9b; }
+    .console-line.success { color: #87dcb1; }
+    .console-line.warning { color: #e9c17e; }
+    .console-line .time { color: #607080; }
+    .console-empty { color: #607080; }
     @media (max-width: 900px) {
       .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .main-grid { grid-template-columns: minmax(0, 1fr); }
+      .main-grid, .control-grid, .action-grid { grid-template-columns: minmax(0, 1fr); }
     }
     @media (max-width: 600px) {
       .shell { width: min(100% - 30px, 1440px); }
@@ -148,6 +205,9 @@
       .page-heading { align-items: flex-start; }
       .updated { max-width: 110px; }
       .service-grid { grid-template-columns: minmax(0, 1fr); }
+      .option-grid { grid-template-columns: minmax(0, 1fr); }
+      .solver-fields { grid-template-columns: minmax(0, 1fr); }
+      .job-toolbar { align-items: flex-start; }
       .metric { min-height: 110px; padding: 14px; }
       .metric-value { font-size: 25px; }
       .panel { padding: 15px; }
@@ -185,6 +245,100 @@
       </div>
 
       <div class="error-banner" id="errorBanner" role="alert"></div>
+
+      <section class="grid control-grid" aria-label="Account and solver controls">
+        <article class="panel">
+          <div class="panel-head">
+            <h2 class="panel-title">Account access</h2>
+            <span class="panel-note">QUREO + SPRIX</span>
+          </div>
+          <div class="field-stack">
+            <label class="field">
+              <span class="field-label">Student ID / Login ID</span>
+              <input class="text-input" id="loginId" name="username" type="text" autocomplete="username" maxlength="128" placeholder="Enter your account ID">
+            </label>
+            <label class="field">
+              <span class="field-label">Password</span>
+              <input class="text-input" id="loginPassword" name="password" type="password" autocomplete="current-password" maxlength="4096" placeholder="Password is used for this login only">
+            </label>
+            <div class="button-row">
+              <button class="button primary" type="button" data-login-service="both" data-disable-during-job>Connect both</button>
+              <button class="button" type="button" data-login-service="qureo" data-disable-during-job>QUREO only</button>
+              <button class="button" type="button" data-login-service="sprix" data-disable-during-job>SPRIX only</button>
+            </div>
+            <p class="field-note">Credentials are sent directly to the selected platform login endpoints. Passwords are kept in memory for the request and are never saved. Session cookies use the existing Windows DPAPI encryption.</p>
+          </div>
+          <div class="subsection">
+            <h3 class="subsection-title">Sign out</h3>
+            <div class="button-row">
+              <button class="button small danger" type="button" data-logout-service="qureo" data-disable-during-job>Log out QUREO</button>
+              <button class="button small danger" type="button" data-logout-service="sprix" data-disable-during-job>Log out SPRIX</button>
+              <button class="button small danger" type="button" data-logout-service="both" data-disable-during-job>Log out both</button>
+            </div>
+          </div>
+        </article>
+
+        <article class="panel">
+          <div class="panel-head">
+            <h2 class="panel-title">Solver controls</h2>
+            <span class="panel-note">Existing CLI solvers</span>
+          </div>
+          <div class="field-note" style="margin-bottom:9px">Choose one or more targets. QUREO courses run sequentially; SPRIX can run alongside QUREO.</div>
+          <div class="option-grid">
+            <label class="check-option"><input type="checkbox" id="targetJavascript" checked><span><strong>JavaScript</strong>QUREO course</span></label>
+            <label class="check-option"><input type="checkbox" id="targetPython"><span><strong>Python</strong>QUREO course</span></label>
+            <label class="check-option"><input type="checkbox" id="targetSprix"><span><strong>SPRIX</strong>Financial literacy</span></label>
+          </div>
+          <div class="solver-flags">
+            <label class="solver-flag"><input type="checkbox" id="singleChapter"> First unfinished chapter only</label>
+            <label class="solver-flag"><input type="checkbox" id="pythonAutoAnswers"> Python guide matching</label>
+          </div>
+          <div class="solver-fields">
+            <label class="field"><span class="field-label">Max chapters per course</span><input class="text-input" id="maxChapters" type="number" min="1" max="500" step="1" placeholder="No limit"></label>
+            <label class="field"><span class="field-label">Pause between chapters (sec)</span><input class="text-input" id="pauseChapters" type="number" min="0" max="3600" step="0.5" value="0"></label>
+            <label class="field"><span class="field-label">Pause between answers (sec)</span><input class="text-input" id="pauseQuestions" type="number" min="0" max="3600" step="0.5" value="0"></label>
+          </div>
+          <p class="field-note" style="margin:10px 0 12px">A real solve submits answers and updates course progress. Preview first to inspect the selected work without submitting.</p>
+          <div class="button-row">
+            <button class="button" id="previewSolveButton" type="button" data-disable-during-job>Preview selected</button>
+            <button class="button primary" id="startSolveButton" type="button" data-disable-during-job>Start solve</button>
+          </div>
+        </article>
+      </section>
+
+      <section class="grid action-grid" aria-label="Sync and operation log">
+        <article class="panel">
+          <div class="panel-head">
+            <h2 class="panel-title">Account and data actions</h2>
+            <span class="panel-note">Run local commands</span>
+          </div>
+          <p class="field-note" style="margin:0 0 12px">Sync retrieves the latest course and progress data. Validate checks whether your saved sessions are still accepted by each service.</p>
+          <div class="field-stack">
+            <div class="service-actions">
+              <button class="button primary" type="button" data-sync-service="both" data-disable-during-job>Sync both</button>
+              <button class="button" type="button" data-sync-service="qureo" data-disable-during-job>Sync QUREO</button>
+              <button class="button" type="button" data-sync-service="sprix" data-disable-during-job>Sync SPRIX</button>
+            </div>
+            <div class="service-actions">
+              <button class="button" id="validateButton" type="button" data-disable-during-job>Validate sessions</button>
+              <button class="button danger" id="stopJobButton" type="button" disabled>Stop current run</button>
+            </div>
+          </div>
+          <div class="field-note" style="margin-top:12px">Stopping terminates the selected worker processes. A request already sent may still have been accepted by QUREO or SPRIX. Sync and inspect progress before retrying.</div>
+        </article>
+
+        <article class="panel">
+          <div class="job-toolbar">
+            <div class="job-meta">
+              <div class="panel-title">Operation console</div>
+              <div class="job-detail" id="jobDetail">No operation started in this dashboard session.</div>
+            </div>
+            <span class="job-status" id="jobStatus">Idle</span>
+          </div>
+          <div class="task-list" id="jobTasks"></div>
+          <div class="console" id="operationLogs" role="log" aria-live="polite" aria-relevant="additions text"><span class="console-empty">Login, sync, validate, or start a solver to see its output here.</span></div>
+        </article>
+      </section>
 
       <section class="grid metrics" aria-label="Learning statistics">
         <article class="metric">
@@ -445,6 +599,214 @@
       toastTimer = setTimeout(() => element.classList.remove('show'), 1800);
     }
     byId('refreshButton').addEventListener('click', loadData);
+    let currentJobId = null;
+    let jobPollInFlight = false;
+
+    async function postAction(path, payload = {}) {
+      const response = await fetch(path, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Action failed with HTTP ' + response.status);
+      if (result.job) {
+        renderJob(result.job);
+        pollJob();
+      }
+      return result;
+    }
+
+    function isJobActive(job) {
+      return Boolean(job && ['queued', 'running', 'stopping'].includes(job.status));
+    }
+
+    function setOperationControls(job) {
+      const active = isJobActive(job);
+      document.querySelectorAll('[data-disable-during-job], [data-disable-during-job="true"]').forEach(button => {
+        button.disabled = active;
+      });
+      byId('previewSolveButton').disabled = active;
+      byId('startSolveButton').disabled = active;
+      byId('validateButton').disabled = active;
+      byId('stopJobButton').disabled = !active || !job.cancellable || job.status === 'stopping';
+    }
+
+    function renderJob(job) {
+      const status = job?.status || 'idle';
+      const statusElement = byId('jobStatus');
+      statusElement.textContent = status;
+      statusElement.className = 'job-status ' + status;
+      if (!job) {
+        byId('jobDetail').textContent = 'No operation started in this dashboard session.';
+        byId('jobTasks').innerHTML = '';
+        byId('operationLogs').innerHTML = '<span class="console-empty">Login, sync, validate, or start a solver to see its output here.</span>';
+        setOperationControls(null);
+        return;
+      }
+
+      const title = String(job.kind || 'operation').replace(/-/gu, ' ');
+      const details = [title, job.details, job.createdAt ? shortTime(job.createdAt) : null].filter(Boolean);
+      byId('jobDetail').textContent = details.join(' · ');
+      byId('jobTasks').innerHTML = (job.tasks || []).map(task =>
+        '<span class="task-chip ' + escapeHtml(task.status) + '">' +
+        escapeHtml(task.label) + ' · ' + escapeHtml(task.status) + '</span>'
+      ).join('');
+
+      const root = byId('operationLogs');
+      const wasNearBottom = root.scrollHeight - root.scrollTop - root.clientHeight < 36;
+      if (!job.logs?.length) {
+        root.innerHTML = '<span class="console-empty">Waiting for operation output…</span>';
+      } else {
+        root.innerHTML = job.logs.map(entry =>
+          '<span class="console-line ' + escapeHtml(entry.stream) + '"><span class="time">' +
+          escapeHtml(shortTime(entry.at)) + '</span>  ' + escapeHtml(entry.task ? '[' + entry.task + '] ' : '') +
+          escapeHtml(entry.message) + '</span>'
+        ).join('');
+      }
+      if (wasNearBottom || isJobActive(job)) root.scrollTop = root.scrollHeight;
+      setOperationControls(job);
+      currentJobId = job.id;
+    }
+
+    async function pollJob() {
+      if (jobPollInFlight) return;
+      jobPollInFlight = true;
+      try {
+        const response = await fetch('/api/job', { cache: 'no-store' });
+        if (!response.ok) throw new Error('Could not read operation status.');
+        const result = await response.json();
+        if (result.job?.id !== currentJobId || result.job) renderJob(result.job);
+      } catch (error) {
+        byId('jobDetail').textContent = error.message;
+      } finally {
+        jobPollInFlight = false;
+      }
+    }
+
+    async function runAction(path, payload, successMessage) {
+      try {
+        await postAction(path, payload);
+        toast(successMessage);
+        await loadData();
+        await pollJob();
+      } catch (error) {
+        toast(error.message);
+      }
+    }
+
+    async function loginTo(service) {
+      const studentId = byId('loginId').value.trim();
+      const passwordInput = byId('loginPassword');
+      const password = passwordInput.value;
+      if (!studentId || !password) {
+        toast('Enter both the Student ID / Login ID and password.');
+        return;
+      }
+      try {
+        await postAction('/api/login', { studentId, password, service });
+        toast('Login request started.');
+      } catch (error) {
+        toast(error.message);
+      } finally {
+        passwordInput.value = '';
+      }
+    }
+
+    document.querySelectorAll('[data-login-service]').forEach(button => {
+      button.addEventListener('click', () => loginTo(button.dataset.loginService));
+    });
+
+    document.querySelectorAll('[data-logout-service]').forEach(button => {
+      button.addEventListener('click', () => {
+        const service = button.dataset.logoutService;
+        const label = service === 'both' ? 'both QUREO and SPRIX sessions' : service.toUpperCase() + ' session';
+        if (!window.confirm('Remove the saved ' + label + '? Local study data will be kept.')) return;
+        void runAction('/api/logout', { service }, 'Signed out successfully.');
+      });
+    });
+
+    document.querySelectorAll('[data-sync-service]').forEach(button => {
+      button.addEventListener('click', () => {
+        const service = button.dataset.syncService;
+        void runAction('/api/sync', { service }, 'Sync started.');
+      });
+    });
+
+    byId('validateButton').addEventListener('click', () => {
+      void runAction('/api/validate', {}, 'Session validation started.');
+    });
+
+    function solveOptions() {
+      const targets = [
+        ['javascript', 'targetJavascript'],
+        ['python', 'targetPython'],
+        ['sprix', 'targetSprix']
+      ].filter(([, id]) => byId(id).checked).map(([target]) => target);
+      const maxChapters = byId('maxChapters').value.trim();
+      const pauseBetweenChapters = Number(byId('pauseChapters').value || 0);
+      const pauseBetweenQuestions = Number(byId('pauseQuestions').value || 0);
+      if (maxChapters && (!Number.isInteger(Number(maxChapters)) || Number(maxChapters) < 1 || Number(maxChapters) > 500)) {
+        throw new Error('Maximum chapters must be from 1 to 500.');
+      }
+      if (!Number.isFinite(pauseBetweenChapters) || pauseBetweenChapters < 0 || pauseBetweenChapters > 3600 ||
+          !Number.isFinite(pauseBetweenQuestions) || pauseBetweenQuestions < 0 || pauseBetweenQuestions > 3600) {
+        throw new Error('Pause values must be between 0 and 3600 seconds.');
+      }
+      return {
+        targets,
+        maxChapters: maxChapters ? Number(maxChapters) : null,
+        pauseBetweenChapters,
+        pauseBetweenQuestions,
+        single: byId('singleChapter').checked,
+        autoAnswers: byId('pythonAutoAnswers').checked
+      };
+    }
+
+    async function launchSolve(dryRun) {
+      let options;
+      try {
+        options = solveOptions();
+      } catch (error) {
+        toast(error.message);
+        return;
+      }
+      if (!options.targets.length) {
+        toast('Select at least one solver.');
+        return;
+      }
+      if (!dryRun) {
+        const names = options.targets.map(target => target === 'javascript' ? 'QUREO JavaScript' : target === 'python' ? 'QUREO Python' : 'SPRIX');
+        const accepted = window.confirm(
+          'Start a real solve for ' + names.join(', ') + '?\n\n' +
+          'This sends answers and may update course progress. Review the target selection before continuing.'
+        );
+        if (!accepted) return;
+      }
+      await runAction('/api/solve', {
+        ...options,
+        dryRun,
+        confirmed: !dryRun
+      }, dryRun ? 'Dry run started.' : 'Solver started.');
+    }
+
+    byId('previewSolveButton').addEventListener('click', () => launchSolve(true));
+    byId('startSolveButton').addEventListener('click', () => launchSolve(false));
+    byId('stopJobButton').addEventListener('click', () => {
+      const accepted = window.confirm(
+        'Stop the current worker processes?\n\nA request already sent may still have been accepted by QUREO or SPRIX. Sync and check progress before retrying.'
+      );
+      if (accepted) void runAction('/api/stop', {}, 'Stop requested.');
+    });
+
+    byId('copySyncButton').addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText('qstudy sync');
+        toast('Copied: qstudy sync');
+      } catch {
+        toast('Run qstudy sync in PowerShell to refresh progress.');
+      }
+    });
     byId('copySyncButton').addEventListener('click', async () => {
       try {
         await navigator.clipboard.writeText('qstudy sync');
@@ -454,9 +816,16 @@
       }
     });
     loadData();
+    pollJob();
     setInterval(() => {
-      if (document.visibilityState === 'visible') loadData();
+      if (document.visibilityState === 'visible') {
+        loadData();
+        pollJob();
+      }
     }, 10000);
+    setInterval(() => {
+      if (document.visibilityState === 'visible') pollJob();
+    }, 1000);
   </script>
 </body>
 </html>
