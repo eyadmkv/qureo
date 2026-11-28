@@ -199,7 +199,20 @@ export function collectLessonExercises(payloads) {
       const code = CODE_TYPE.test(type) ||
         Object.keys(value).some(key => /code_editor|programming_task|student_code|user_code/i.test(key));
       const answer = savedAnswerState(value, code);
-      const status = statusOf(value);
+      const directStatus = statusOf(value);
+      const nestedStatuses = Object.entries(value)
+        .filter(([key, nested]) =>
+          ['student', 'user', 'attempt', 'progress', 'submission', 'response', 'student_progress'].includes(normalizedKey(key)) &&
+          nested && typeof nested === 'object' && !Array.isArray(nested)
+        )
+        .map(([, nested]) => statusOf(nested));
+      const status = directStatus !== 'unknown'
+        ? directStatus
+        : nestedStatuses.includes('incomplete')
+          ? 'incomplete'
+          : nestedStatuses.includes('complete')
+            ? 'complete'
+            : 'unknown';
       const issue = answer.known && answer.blank
         ? 'blank_saved_solution'
         : status === 'incomplete'
