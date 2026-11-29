@@ -97,7 +97,7 @@ const NEGATIVE_STATES = new Set([
 ]);
 
 function normalizedKey(value) {
-  return String(value || '').toLowerCase().replace(/([a-z])([A-Z])/g, '$1_$2').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+  return String(value || '').replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
 }
 
 function isEmptyAnswer(value) {
