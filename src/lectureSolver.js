@@ -218,8 +218,15 @@ function talkArchiveChoiceAnswer(talk, talkAnswer) {
   return null;
 }
 
-function ungradedThreeOptionChoiceAnswer(choices) {
-  if (choices.length !== 3) return null;
+const UNGRADED_PYTHON_CHOICE_TALK_IDS = new Set([
+  '51100101008',
+  '51100102021',
+  '51100104004'
+]);
+
+function ungradedPythonChoiceAnswer(talk, choices) {
+  const talkId = String(talk?.id ?? talk?.talk_id ?? talk?.lecture_talk_id ?? '');
+  if (!UNGRADED_PYTHON_CHOICE_TALK_IDS.has(talkId) || !choices.length) return null;
 
   const hasGradingMetadata = choices.some(choice =>
     [choice, choice?.choice].some(row =>
@@ -355,7 +362,7 @@ export function buildPythonTalkAnswer(talk, guideAnswers = [], talkAnswer = null
     const archived = talkArchiveChoiceAnswer(talk, talkAnswer);
     if (archived?.payload) return archived;
 
-    return ungradedThreeOptionChoiceAnswer(choices) || archived || {
+    return ungradedPythonChoiceAnswer(talk, choices) || archived || {
       required: true,
       reason: 'No verified correct choice was exposed and neither the Python guide nor the talk-specific archive identified one unambiguous option.'
     };
