@@ -172,6 +172,66 @@ test('uses a unique explicitly correct choice and never auto-selects surveys', (
   assert.match(survey.reason, /learner-selected/u);
 });
 
+test('selects the first option for a known ungraded Chapter 1 lesson choice', () => {
+  const result = buildPythonTalkAnswer({
+    id: '51100101008',
+    type: 'choice_question',
+    body: {
+      choices: [
+        { id: 301, value: 'first' },
+        { id: 302, value: 'second' },
+        { id: 303, value: 'third' }
+      ]
+    }
+  });
+
+  assert.equal(result.source, 'Python lesson practice choice (first available option)');
+  assert.deepEqual(result.payload, {
+    value: { choice_question: { value: 'first' } }
+  });
+});
+
+test('keeps arbitrary-choice submission limited to the known ungraded talk IDs', () => {
+  const otherThreeOptionChoice = buildPythonTalkAnswer({
+    id: '51100101009',
+    type: 'choice_question',
+    body: {
+      choices: [
+        { id: 311, value: 'first' },
+        { id: 312, value: 'second' },
+        { id: 313, value: 'third' }
+      ]
+    }
+  });
+  assert.equal(otherThreeOptionChoice.payload, undefined);
+
+  const explicitlyGraded = buildPythonTalkAnswer({
+    id: '51100101008',
+    type: 'choice_question',
+    body: {
+      choices: [
+        { id: 321, value: 'first', correct: false },
+        { id: 322, value: 'second', correct: false },
+        { id: 323, value: 'third', correct: false }
+      ]
+    }
+  });
+  assert.equal(explicitlyGraded.payload, undefined);
+
+  const feedback = buildPythonTalkAnswer({
+    id: '51100101008',
+    type: 'choice_question',
+    body: {
+      choices: [
+        { id: 331, value: 'first', after_talks: [{ body: { text: 'Try again.' } }] },
+        { id: 332, value: 'second' },
+        { id: 333, value: 'third' }
+      ]
+    }
+  });
+  assert.equal(feedback.payload, undefined);
+});
+
 test('uses unambiguous teacher praise in after_talks as the correct choice signal', () => {
   const result = buildPythonTalkAnswer({
     id: '4a',
@@ -246,7 +306,10 @@ test('uses a talk-ID choice record only when its stored option ID matches live Q
     kind: 'choice',
     choice_id: 9999
   });
-  assert.equal(stale.payload, undefined);
+  assert.equal(stale.source, 'Python lesson practice choice (first available option)');
+  assert.deepEqual(stale.payload, {
+    value: { choice_question: { value: 'أول اختيار' } }
+  });
 });
 
 test('maps talk-archive text to one exact live choice label', () => {
@@ -282,7 +345,10 @@ test('maps talk-archive text to one exact live choice label', () => {
     kind: 'code',
     value: 'المحرر'
   });
-  assert.equal(ambiguous.payload, undefined);
+  assert.equal(ambiguous.source, 'Python lesson practice choice (first available option)');
+  assert.deepEqual(ambiguous.payload, {
+    value: { choice_question: { value: 'المحرر' } }
+  });
 });
 
 test('matches a Python guide answer only when the exercise prompt is specific and unambiguous', () => {
@@ -361,6 +427,31 @@ test('submits ordered Python exercises and refreshes saved state before moving t
   assert.deepEqual(calls.find(call => call.path.endsWith('/lecture-talks/32')).body, {
     value: { choice_question: { value: 'right' } }
   });
+});
+
+test('submits the first option for an ungraded three-option lesson exercise', async () => {
+  const { client, calls } = createClient({
+    talks: [{
+      id: '51100101008',
+      type: 'choice_question',
+      body: {
+        choices: [
+          { id: 3501, value: 'first' },
+          { id: 3502, value: 'second' },
+          { id: 3503, value: 'third' }
+        ]
+      }
+    }]
+  });
+
+  const result = await solvePythonLecture(client, chapterId, { id: lectureId });
+
+  assert.equal(result.solved, 1);
+  assert.deepEqual(
+    calls.find(call => call.path.endsWith('/lecture-talks/51100101008')).body,
+    { value: { choice_question: { value: 'first' } } }
+  );
+  assert.equal(calls.at(-1).path, '/api/study/students/lectures/' + lectureId + '/complete');
 });
 
 test('stops immediately when QUREO rejects an exercise and leaves later tasks untouched', async () => {

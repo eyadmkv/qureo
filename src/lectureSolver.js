@@ -218,6 +218,48 @@ function talkArchiveChoiceAnswer(talk, talkAnswer) {
   return null;
 }
 
+const UNGRADED_PYTHON_CHOICE_TALK_IDS = new Set([
+  '51100101008',
+  '51100102021',
+  '51100104004'
+]);
+
+function ungradedPythonChoiceAnswer(talk, choices) {
+  const talkId = String(talk?.id ?? talk?.talk_id ?? talk?.lecture_talk_id ?? '');
+  if (!UNGRADED_PYTHON_CHOICE_TALK_IDS.has(talkId) || !choices.length) return null;
+
+  const hasGradingMetadata = choices.some(choice =>
+    [choice, choice?.choice].some(row =>
+      row && ['correct', 'is_correct', 'answer_correct'].some(key =>
+        typeof row[key] === 'boolean'
+      )
+    )
+  );
+  if (hasGradingMetadata) return null;
+
+  const hasFeedback = choices.some(choice =>
+    [choice?.after_talks, choice?.choice?.after_talks].some(rows =>
+      Array.isArray(rows) && rows.length > 0
+    )
+  );
+  if (hasFeedback) return null;
+
+  const selected = choices.find(choice => choiceValue(choice) !== null);
+  if (!selected) return null;
+
+  return {
+    required: true,
+    source: 'Python lesson practice choice (first available option)',
+    payload: {
+      value: {
+        choice_question: {
+          value: choiceValue(selected)
+        }
+      }
+    }
+  };
+}
+
 function extractGuideCode(answer) {
   const source = text(answer).replace(/\r/gu, '');
   const fenced = source.match(/^\s*\x60\x60\x60(?:python|py)?\s*([\s\S]*?)\s*\x60\x60\x60\s*$/iu);
@@ -317,7 +359,10 @@ export function buildPythonTalkAnswer(talk, guideAnswers = [], talkAnswer = null
       }
     }
 
-    return talkArchiveChoiceAnswer(talk, talkAnswer) || {
+    const archived = talkArchiveChoiceAnswer(talk, talkAnswer);
+    if (archived?.payload) return archived;
+
+    return ungradedPythonChoiceAnswer(talk, choices) || archived || {
       required: true,
       reason: 'No verified correct choice was exposed and neither the Python guide nor the talk-specific archive identified one unambiguous option.'
     };
