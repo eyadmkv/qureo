@@ -172,6 +172,92 @@ test('uses a unique explicitly correct choice and never auto-selects surveys', (
   assert.match(survey.reason, /learner-selected/u);
 });
 
+test('uses unambiguous teacher praise in after_talks as the correct choice signal', () => {
+  const result = buildPythonTalkAnswer({
+    id: '4a',
+    type: 'choice_question',
+    body: {
+      choices: [
+        {
+          id: 4101,
+          value: 'first',
+          after_talks: [{ body: { serif: 'أحسنت! هذه إجابة صحيحة.' } }]
+        },
+        {
+          id: 4102,
+          value: 'second',
+          after_talks: [{ body: { serif: 'حاول مرة أخرى.' } }]
+        }
+      ]
+    }
+  });
+
+  assert.deepEqual(result.payload, {
+    value: { choice_question: { value: 'first' } }
+  });
+
+  const ambiguous = buildPythonTalkAnswer({
+    id: '4b',
+    type: 'choice_question',
+    body: {
+      choices: [
+        { id: 4201, value: 'first', after_talks: [{ body: { serif: 'Correct!' } }] },
+        { id: 4202, value: 'second', after_talks: [{ body: { serif: 'Great job!' } }] }
+      ]
+    }
+  });
+  assert.equal(ambiguous.payload, undefined);
+});
+
+test('uses a lesson-keyed choice answer only when it matches a live option', () => {
+  const talk = {
+    id: '4c',
+    type: 'choice_question',
+    body: {
+      choices: [
+        { id: 4301, value: 'first' },
+        { id: 4302, value: 'second' }
+      ]
+    }
+  };
+
+  const matched = buildPythonTalkAnswer(talk, [], {
+    type: 'choice',
+    choice_id: 4302
+  });
+  assert.deepEqual(matched.payload, {
+    value: { choice_question: { value: 'second' } }
+  });
+  assert.equal(buildPythonTalkAnswer(talk, [], {
+    type: 'choice',
+    choice_id: 9999
+  }).payload, undefined);
+});
+
+test('uses a lesson-keyed code answer for a single code exercise', () => {
+  const result = buildPythonTalkAnswer({
+    id: '4d',
+    type: 'try',
+    body: {
+      question: { text: 'Print the greeting' },
+      codes: [{ lang: 'python' }]
+    }
+  }, [], {
+    type: 'description',
+    answer_code: 'print("Good morning")'
+  });
+
+  assert.equal(result.source, 'chapter answer bank');
+  assert.deepEqual(result.payload, {
+    value: {
+      try: {
+        lang: 'python',
+        answer: 'print("Good morning")'
+      }
+    }
+  });
+});
+
 test('matches a Python guide answer only when the exercise prompt is specific and unambiguous', () => {
   const prompt = 'What does the len function return for a list of values?';
   const guide = [{
@@ -306,6 +392,58 @@ test('skips an already-saved matching answer but still processes the next exerci
   assert.equal(calls.at(-1).path, '/api/study/students/lectures/' + lectureId + '/complete');
 });
 
+test('uses a lesson-keyed community answer only when the lesson has one interactive task', async () => {
+  const choiceId = 811;
+  const { client, calls } = createClient({
+    talks: [{
+      id: '8111',
+      type: 'choice_question',
+      body: {
+        choices: [
+          { id: choiceId, value: 'verified-choice' },
+          { id: 812, value: 'other-choice' }
+        ]
+      }
+    }]
+  });
+
+  const result = await solvePythonLecture(
+    client,
+    chapterId,
+    { id: lectureId },
+    {
+      lessonAnswer: { type: 'choice', choice_id: choiceId }
+    }
+  );
+
+  assert.equal(result.solved, 1);
+  assert.deepEqual(
+    calls.find(call => call.path.endsWith('/lecture-talks/8111')).body,
+    { value: { choice_question: { value: 'verified-choice' } } }
+  );
+});
+
+test('does not reuse a lesson-keyed answer across multiple interactive tasks', async () => {
+  const { client, calls } = createClient({
+    talks: [
+      {
+        id: '8211',
+        type: 'choice_question',
+        body: { choices: [{ id: 821, value: 'first' }, { id: 822, value: 'second' }] }
+      },
+      codeTalk('8212', 'print("known later task")')
+    ]
+  });
+
+  await assert.rejects(
+    solvePythonLecture(client, chapterId, { id: lectureId }, {
+      lessonAnswer: { type: 'choice', choice_id: 821 }
+    }),
+    /exercise 8211/u
+  );
+  assert.equal(calls.some(call => call.path.includes('/lecture-talks/')), false);
+});
+
 test('dry-run uses GET requests only and stops previewing after the first unresolved task', async () => {
   const { client, calls } = createClient({
     talks: [
@@ -329,6 +467,47 @@ test('dry-run uses GET requests only and stops previewing after the first unreso
   assert.doesNotMatch(messages.join('\n'), /exercise 73/u);
 });
 
+
+test('passes lesson-keyed community answers into Python lesson solving', async () => {
+  const choiceId = 9101;
+  const { client, calls } = createClient({
+    talks: [{
+      id: '91011',
+      type: 'choice_question',
+      body: {
+        choices: [
+          { id: choiceId, value: 'verified' },
+          { id: 9102, value: 'other' }
+        ]
+      }
+    }]
+  });
+
+  await assert.rejects(
+    solveChapter(
+      client,
+      { id: chapterId, seq: 1, name: 'Introduction', test_type: 'review' },
+      { lectures: [{ id: lectureId, title: 'Lesson' }] },
+      [{ question: { id: 'missing-assessment', type: 'description' } }],
+      {
+        [lectureId]: { type: 'choice', choice_id: choiceId }
+      },
+      {
+        dryRun: false,
+        lessonsAlreadyCompleted: false,
+        courseId: 'python_short_ar',
+        pythonGuideAnswers: [],
+        onProgress: () => {}
+      }
+    ),
+    /No verified local solution/u
+  );
+
+  assert.deepEqual(
+    calls.find(call => call.path.endsWith('/lecture-talks/91011')).body,
+    { value: { choice_question: { value: 'verified' } } }
+  );
+});
 
 test('completes Python lesson exercises before bootstrapping a missing assessment answer', async () => {
   const modelAnswer = 'print("official QUREO answer")';
