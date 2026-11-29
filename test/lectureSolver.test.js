@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { buildPythonTalkAnswer, solvePythonLecture } from '../src/lectureSolver.js';
+import { solveChapter } from '../src/solver.js';
 
 const lectureId = '7001';
 const chapterId = '700';
@@ -296,4 +297,33 @@ test('dry-run uses GET requests only and stops previewing after the first unreso
   assert.match(messages.join('\n'), /exercise 71/u);
   assert.match(messages.join('\n'), /exercise 72/u);
   assert.doesNotMatch(messages.join('\n'), /exercise 73/u);
+});
+
+
+test('completes Python lesson exercises before failing closed on missing assessment answers', async () => {
+  const { client, calls } = createClient({
+    talks: [codeTalk('81', 'print("lesson complete")')]
+  });
+
+  await assert.rejects(
+    solveChapter(
+      client,
+      { id: chapterId, seq: 1, name: 'Introduction', test_type: 'review' },
+      { lectures: [{ id: lectureId, title: 'Lesson' }] },
+      [{ question: { id: '79999', type: 'description' }, choices: [] }],
+      {},
+      {
+        dryRun: false,
+        lessonsAlreadyCompleted: false,
+        courseId: 'python_short_ar',
+        pythonGuideAnswers: [],
+        onProgress: () => {}
+      }
+    ),
+    /No verified local solution for question/u
+  );
+
+  assert.equal(calls.some(call => call.path.endsWith('/lecture-talks/81')), true);
+  assert.equal(calls.some(call => call.path.endsWith('/lectures/' + lectureId + '/complete')), true);
+  assert.equal(calls.some(call => call.path.endsWith('/students/chapters/' + chapterId + '/test')), false);
 });
