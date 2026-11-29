@@ -343,6 +343,7 @@ export async function markLectureCompleted(client, chapterId, lesson, dryRun, on
       guideAnswers: pythonGuideAnswers,
       talkAnswers: pythonTalkAnswers,
       dryRun,
+      lectureBrowser,
       onProgress
     });
   }
