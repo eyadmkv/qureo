@@ -488,8 +488,11 @@ export function buildPythonTalkAnswer(talk, guideAnswers = [], talkAnswer = null
 
   if (['try', 'try_large', 'description', 'code', 'code_editor'].includes(type) || hasCodes) {
     const explicit = modelCode(talk);
-    const guide = explicit ? null : answerFromGuide(talk, guideAnswers);
-    const answer = explicit || guide?.answer || '';
+    const archived = talkAnswer?.kind === 'code'
+      ? extractGuideCode(talkAnswer.value)
+      : '';
+    const guide = explicit || archived ? null : answerFromGuide(talk, guideAnswers);
+    const answer = explicit || archived || guide?.answer || '';
     if (!answer) {
       return {
         required: true,
@@ -498,7 +501,11 @@ export function buildPythonTalkAnswer(talk, guideAnswers = [], talkAnswer = null
     }
     return {
       required: true,
-      source: explicit ? 'QUREO model answer' : 'python answer guide',
+      source: explicit
+        ? 'QUREO model answer'
+        : archived
+          ? 'Python lesson talk archive (exact talk ID)'
+          : 'python answer guide',
       payload: { value: { try: { lang, answer } } }
     };
   }
