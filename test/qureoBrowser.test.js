@@ -170,3 +170,19 @@ test('recognizes the short Arabic Run button label in the generated script', () 
   assert.match(script, /normalize\('execute'\)/u);
   assert.doesNotThrow(() => new Function(script));
 });
+
+test('uses QUREO exact Run code button and exercise card selectors', () => {
+  const script = buildRunCodeClickScript(
+    'ابحث عن الأخطاء في البرنامج. إذا وجدت خطأً، فاضغط على تشغيل الكود.',
+    '51100104017'
+  );
+
+  assert.match(script, /#code-exec/u);
+  assert.match(script, /EyBp646g/u);
+  assert.match(script, /ZNqls4I3/u);
+  assert.match(script, /XmLR1VGG/u);
+  assert.match(script, /mvZTpPcm/u);
+  assert.match(script, /K5gnbTb6/u);
+  assert.match(script, /exactIdButtons/u);
+  assert.doesNotThrow(() => new Function(script));
+});
