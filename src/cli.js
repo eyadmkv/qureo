@@ -362,7 +362,7 @@ program.command('verify')
               (exercise.issue === 'blank_saved_solution' ? ' | saved solution is blank' : ''));
           }
           if (options.debug && lesson.apiRequests?.length) {
-            console.log('      Read-only API requests:');
+            console.log('      Observed API requests (write requests are blocked):');
             for (const request of lesson.apiRequests) {
               console.log('        ' + request.method + ' ' +
                 (request.status ?? 'pending') + ' ' + request.path +
