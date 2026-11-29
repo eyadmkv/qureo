@@ -218,6 +218,41 @@ function talkArchiveChoiceAnswer(talk, talkAnswer) {
   return null;
 }
 
+function ungradedThreeOptionChoiceAnswer(choices) {
+  if (choices.length !== 3) return null;
+
+  const hasGradingMetadata = choices.some(choice =>
+    [choice, choice?.choice].some(row =>
+      row && ['correct', 'is_correct', 'answer_correct'].some(key =>
+        typeof row[key] === 'boolean'
+      )
+    )
+  );
+  if (hasGradingMetadata) return null;
+
+  const hasFeedback = choices.some(choice =>
+    [choice?.after_talks, choice?.choice?.after_talks].some(rows =>
+      Array.isArray(rows) && rows.length > 0
+    )
+  );
+  if (hasFeedback) return null;
+
+  const selected = choices.find(choice => choiceValue(choice) !== null);
+  if (!selected) return null;
+
+  return {
+    required: true,
+    source: 'Python lesson practice choice (first available option)',
+    payload: {
+      value: {
+        choice_question: {
+          value: choiceValue(selected)
+        }
+      }
+    }
+  };
+}
+
 function extractGuideCode(answer) {
   const source = text(answer).replace(/\r/gu, '');
   const fenced = source.match(/^\s*\x60\x60\x60(?:python|py)?\s*([\s\S]*?)\s*\x60\x60\x60\s*$/iu);
@@ -317,7 +352,10 @@ export function buildPythonTalkAnswer(talk, guideAnswers = [], talkAnswer = null
       }
     }
 
-    return talkArchiveChoiceAnswer(talk, talkAnswer) || {
+    const archived = talkArchiveChoiceAnswer(talk, talkAnswer);
+    if (archived?.payload) return archived;
+
+    return ungradedThreeOptionChoiceAnswer(choices) || archived || {
       required: true,
       reason: 'No verified correct choice was exposed and neither the Python guide nor the talk-specific archive identified one unambiguous option.'
     };
