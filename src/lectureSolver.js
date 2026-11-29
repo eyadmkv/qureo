@@ -163,6 +163,13 @@ export function buildPythonTalkAnswer(talk, guideAnswers = []) {
   const hasCodes = Array.isArray(body.codes) && body.codes.length > 0;
   const lang = codeLanguage(talk);
 
+  if (type === 'choice_survey' || type === 'survey') {
+    return {
+      required: true,
+      reason: 'This survey requires a learner-selected response.'
+    };
+  }
+
   if (type === 'choice_question' || type === 'choice' || (choices.length && !hasCodes)) {
     const correct = explicitCorrectChoices(choices);
     if (correct.length === 1) {
@@ -195,13 +202,6 @@ export function buildPythonTalkAnswer(talk, guideAnswers = []) {
     return {
       required: true,
       reason: 'No verified correct choice was exposed and the Python guide did not identify one unambiguous option.'
-    };
-  }
-
-  if (type === 'choice_survey' || type === 'survey') {
-    return {
-      required: true,
-      reason: 'This survey requires a learner-selected response.'
     };
   }
 
@@ -409,7 +409,6 @@ export async function solvePythonLecture(client, chapterId, lesson, {
   const lessonId = String(lesson?.id ?? lesson?.lecture_id ?? '');
   if (!lessonId) throw new Error('Cannot solve a Python lesson without a lesson ID.');
 
-  const lessonTitle = String(lesson?.title || lesson?.name || lessonId);
   const lessonPath = '/lectures/' + encodeURIComponent(lessonId);
   const studentPath = '/students/lectures/' + encodeURIComponent(lessonId);
   const completePath = studentPath + '/complete';
@@ -444,6 +443,7 @@ export async function solvePythonLecture(client, chapterId, lesson, {
 
   let studentPayload = await requestLectureApi(client, studentPath, { referer });
   let solved = 0;
+  let readyToSubmit = 0;
   let alreadyAnswered = 0;
   let required = 0;
 
@@ -467,7 +467,7 @@ export async function solvePythonLecture(client, chapterId, lesson, {
         (result.reason || 'No reliable answer is available.');
       if (dryRun) {
         onProgress('    [needs input] ' + message);
-        continue;
+        break;
       }
       throw new Error(message + ' Lesson stopped here; later exercises were left untouched.');
     }
@@ -490,6 +490,7 @@ export async function solvePythonLecture(client, chapterId, lesson, {
       result.payload.value.puzzle?.answer ??
       '';
     if (dryRun) {
+      readyToSubmit++;
       onProgress('    [dry-run] exercise ' + id + ': ' + result.source + ' | ' + String(answerPreview).slice(0, 100));
       continue;
     }
@@ -532,9 +533,9 @@ export async function solvePythonLecture(client, chapterId, lesson, {
   }
 
   if (dryRun) {
-    onProgress('  [dry-run] lesson ' + lessonId + ': ' + required + ' exercise(s), ' +
-      solved + ' ready to submit, ' + alreadyAnswered + ' already answered. No changes made.');
-    return { dryRun: true, required, solved, alreadyAnswered, completed: false };
+    onProgress('  [dry-run] lesson ' + lessonId + ': ' + required + ' exercise(s) inspected, ' +
+      readyToSubmit + ' ready to submit, ' + alreadyAnswered + ' already accepted. No changes made.');
+    return { dryRun: true, required, solved: readyToSubmit, alreadyAnswered, completed: false };
   }
 
   try {
