@@ -183,7 +183,7 @@ export class QureoHttpClient {
         'Origin': origin,
         'Referer': `${origin}/login`
       },
-      body: JSON.stringify({ student_id: studentId, password })
+      body: JSON.stringify({ student_id: String(studentId).trim(), password: String(password).replace(/[\\r\\n]+$/u, '') })
     });
 
     let loginOrigin = PORTAL;
@@ -220,7 +220,23 @@ export class QureoHttpClient {
     }
 
     if (![200, 201, 202, 204, 302, 303].includes(response.status)) {
-      throw new Error(`QUREO login failed (HTTP ${response.status}). Check the student ID/password and try again.`);
+      const responseContentType = response.headers.get('content-type') || 'missing';
+      const responseServer = response.headers.get('server') || '';
+      const challenge = response.headers.get('cf-mitigated') || '';
+      const responseBody = await response.clone().text().catch(() => '');
+      let responseCode = '';
+      try {
+        const payload = JSON.parse(responseBody);
+        responseCode = String(payload.code || payload.error || payload.type || '').slice(0, 100);
+      } catch {}
+      throw new Error(
+        'QUREO login failed (HTTP ' + response.status +
+        ', content-type: ' + responseContentType +
+        (responseServer ? ', server: ' + responseServer : '') +
+        (challenge ? ', challenge: ' + challenge : '') +
+        (responseCode ? ', response code: ' + responseCode : '') +
+        ', host: ' + loginOrigin + '). Check the student ID/password and try again.'
+      );
     }
 
     const userInfoAt = async origin => this.request(`${origin}/oauth2/userinfo`, { method: 'GET' });
