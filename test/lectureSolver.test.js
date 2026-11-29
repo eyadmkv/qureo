@@ -24,12 +24,13 @@ function codeTalk(id, answer, prompt = 'Print the greeting') {
   };
 }
 
-function createClient({ talks, initialTalks = [], rejectedTalkId = null } = {}) {
+function createClient({ talks, initialTalks = [], rejectedTalkId = null, assessment = null } = {}) {
   const saved = new Map(initialTalks.map(row => [
     String(row.talk_id ?? row.id),
     row.value ?? row
   ]));
   const calls = [];
+  let assessmentAttempt = 0;
   const client = {
     async request(url, options = {}) {
       const parsed = new URL(url);
@@ -50,6 +51,21 @@ function createClient({ talks, initialTalks = [], rejectedTalkId = null } = {}) 
         });
       }
 
+      if (assessment && parsed.pathname === '/api/study/students/chapters/' + chapterId + '/test' && method === 'PUT') {
+        assessmentAttempt++;
+        return response({});
+      }
+
+      const assessmentMatch = parsed.pathname.match(/\/api\/study\/students\/review-questions\/(\d+)\/answer\/description$/u);
+      if (assessment && assessmentMatch && method === 'PUT') {
+        assessment.answers.push({
+          questionId: assessmentMatch[1],
+          attempt: assessmentAttempt,
+          body: JSON.parse(options.body)
+        });
+        return response({ result: { correct: assessmentAttempt > 1 } });
+      }
+
       const talkMatch = parsed.pathname.match(/\/api\/study\/students\/lecture-talks\/(\d+)$/u);
       if (talkMatch && method === 'PUT') {
         if (talkMatch[1] === String(rejectedTalkId)) {
@@ -64,6 +80,20 @@ function createClient({ talks, initialTalks = [], rejectedTalkId = null } = {}) 
       }
 
       throw new Error('Unexpected ' + method + ' ' + parsed.pathname);
+    },
+    async json(pathname) {
+      if (assessment && pathname === '/students/chapters/' + chapterId + '/review/result') {
+        return {
+          result: {
+            correct_count: assessmentAttempt > 1 ? 1 : 0,
+            description_results: [{
+              question_id: '79999',
+              model_answer: assessment.modelAnswer
+            }]
+          }
+        };
+      }
+      throw new Error('Unexpected JSON GET ' + pathname);
     }
   };
 
@@ -300,30 +330,67 @@ test('dry-run uses GET requests only and stops previewing after the first unreso
 });
 
 
-test('completes Python lesson exercises before failing closed on missing assessment answers', async () => {
+test('completes Python lesson exercises before bootstrapping a missing assessment answer', async () => {
+  const modelAnswer = 'print("official QUREO answer")';
+  const assessment = { modelAnswer, answers: [] };
   const { client, calls } = createClient({
-    talks: [codeTalk('81', 'print("lesson complete")')]
+    talks: [codeTalk('81', 'print("lesson complete")')],
+    assessment
   });
+  const answers = {};
+  const persisted = [];
 
-  await assert.rejects(
-    solveChapter(
-      client,
-      { id: chapterId, seq: 1, name: 'Introduction', test_type: 'review' },
-      { lectures: [{ id: lectureId, title: 'Lesson' }] },
-      [{ question: { id: '79999', type: 'description' }, choices: [] }],
-      {},
-      {
-        dryRun: false,
-        lessonsAlreadyCompleted: false,
-        courseId: 'python_short_ar',
-        pythonGuideAnswers: [],
-        onProgress: () => {}
+  const result = await solveChapter(
+    client,
+    { id: chapterId, seq: 1, name: 'Introduction', test_type: 'review' },
+    { lectures: [{ id: lectureId, title: 'Lesson' }] },
+    [{ question: { id: '79999', type: 'description' }, choices: [] }],
+    answers,
+    {
+      dryRun: false,
+      lessonsAlreadyCompleted: false,
+      courseId: 'python_short_ar',
+      pythonGuideAnswers: [],
+      onProgress: () => {},
+      persistRetrievedAnswer: record => {
+        persisted.push(record);
+        return { answer_id: persisted.length };
       }
-    ),
-    /No verified local solution for question/u
+    }
   );
 
-  assert.equal(calls.some(call => call.path.endsWith('/lecture-talks/81')), true);
-  assert.equal(calls.some(call => call.path.endsWith('/lectures/' + lectureId + '/complete')), true);
-  assert.equal(calls.some(call => call.path.endsWith('/students/chapters/' + chapterId + '/test')), false);
+  assert.deepEqual(result, {
+    submitted: 2,
+    correct: 1,
+    total: 1,
+    attempts: 2,
+    dryRun: false
+  });
+
+  const lessonTalkIndex = calls.findIndex(call => call.path.endsWith('/lecture-talks/81'));
+  const lessonCompleteIndex = calls.findIndex(call =>
+    call.path.endsWith('/lectures/' + lectureId + '/complete')
+  );
+  const assessmentStartIndex = calls.findIndex(call =>
+    call.path.endsWith('/students/chapters/' + chapterId + '/test')
+  );
+  const assessmentAnswerIndexes = calls
+    .map((call, index) => call.path.endsWith('/review-questions/79999/answer/description') ? index : -1)
+    .filter(index => index >= 0);
+
+  assert.ok(lessonTalkIndex >= 0);
+  assert.ok(lessonCompleteIndex > lessonTalkIndex);
+  assert.ok(assessmentStartIndex > lessonCompleteIndex);
+  assert.equal(assessmentAnswerIndexes.length, 2);
+  assert.ok(assessmentAnswerIndexes[0] > assessmentStartIndex);
+  assert.ok(assessmentAnswerIndexes[1] > assessmentAnswerIndexes[0]);
+
+  assert.deepEqual(assessment.answers, [
+    { questionId: '79999', attempt: 1, body: { answer_code: 'print(1)' } },
+    { questionId: '79999', attempt: 2, body: { answer_code: modelAnswer } }
+  ]);
+  assert.equal(answers['79999'].answer_code, modelAnswer);
+  assert.ok(persisted.some(record =>
+    record.questionKey === '79999' && record.answerText === modelAnswer
+  ));
 });
