@@ -731,21 +731,32 @@ export async function solveCourse(client, {
   let pythonGuide = null;
   if (courseId === 'python_short_ar') {
     const { loadSavedPythonAnswerGuide, syncPythonAnswerGuide } = await import('./pythonAnswerGuide.js');
-    pythonGuide = loadSavedPythonAnswerGuide();
-    if (!pythonGuide) {
-      onProgress('No cached Python lesson guide found. Downloading the public Python exercise answers...');
-      const synced = await syncPythonAnswerGuide({
-        onProgress: progress => {
-          if (progress.message) onProgress(progress.message);
-        }
-      });
-      onProgress(`Downloaded ${synced.answers_extracted} answers across ${synced.levels_fetched} levels and ${synced.lessons_fetched} lessons.`);
+    try {
       pythonGuide = loadSavedPythonAnswerGuide();
+    } catch (error) {
+      onProgress(`Cached Python answer guide is unavailable (${error.message}). Trying to refresh it...`);
+    }
+
+    if (!pythonGuide) {
+      onProgress('No usable cached Python lesson guide found. Downloading the public Python exercise answers...');
+      try {
+        const synced = await syncPythonAnswerGuide({
+          onProgress: progress => {
+            if (progress.message) onProgress(progress.message);
+          }
+        });
+        onProgress(`Downloaded ${synced.answers_extracted} answers across ${synced.levels_fetched} levels and ${synced.lessons_fetched} lessons.`);
+        pythonGuide = loadSavedPythonAnswerGuide();
+      } catch (error) {
+        onProgress(`Public Python guide unavailable (${error.message}). Continuing with QUREO model answers; exercises without a confident solution will stop safely.`);
+      }
+    }
+
+    if (!pythonGuide?.answers?.length) {
+      pythonGuide = { answers: [] };
+      onProgress('No public Python guide answers are available. QUREO-provided model answers will still be used.');
     } else {
       onProgress(`Using cached Python lesson guide: ${pythonGuide.answers.length} answers across ${pythonGuide.coverage?.levels_fetched ?? '?'} levels.`);
-    }
-    if (!pythonGuide?.answers?.length) {
-      throw new Error('The public Python guide is empty. Run qureo answers sync-python and check its output.');
     }
   }
 
