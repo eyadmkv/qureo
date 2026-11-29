@@ -175,38 +175,72 @@ export class QureoHttpClient {
   }
 
   async login(studentId, password) {
-    const response = await this.request(`${PORTAL}/oauth2/password-login`, {
+    const loginAt = async origin => this.request(`${origin}/oauth2/password-login`, {
       method: 'POST',
       redirect: 'manual',
       headers: {
         'Content-Type': 'application/json',
-        'Origin': PORTAL,
-        'Referer': `${PORTAL}/login`
+        'Origin': origin,
+        'Referer': `${origin}/login`
       },
       body: JSON.stringify({ student_id: studentId, password })
     });
-    const loginResponseContentType = response.headers.get('content-type') || 'missing';
-    const loginResponseServer = response.headers.get('server') || '';
-    const loginSetCookieCount = response.headers.getSetCookie?.().length || 0;
-    const loginResponseBody = loginResponseContentType.toLowerCase().includes('html')
-      ? await response.clone().text().catch(() => '')
-      : '';
-    const loginTitleStart = loginResponseBody.toLowerCase().indexOf('<title');
-    const loginTitleContentStart = loginTitleStart >= 0 ? loginResponseBody.indexOf('>', loginTitleStart) + 1 : -1;
-    const loginTitleEnd = loginTitleContentStart > 0
-      ? loginResponseBody.toLowerCase().indexOf('</title>', loginTitleContentStart)
-      : -1;
-    const loginResponseTitle = loginTitleEnd > loginTitleContentStart
-      ? loginResponseBody.slice(loginTitleContentStart, loginTitleEnd).trim().slice(0, 100)
-      : '';
+
+    let loginOrigin = PORTAL;
+    let response = await loginAt(loginOrigin);
+    let loginResponseContentType = response.headers.get('content-type') || 'missing';
+    let loginResponseServer = response.headers.get('server') || '';
+    let loginSetCookieCount = response.headers.getSetCookie?.().length || 0;
+    let loginResponseTitle = '';
+
+    const readPageTitle = async candidate => {
+      const contentType = candidate.headers.get('content-type') || '';
+      if (!contentType.toLowerCase().includes('html')) return '';
+      const body = await candidate.clone().text().catch(() => '');
+      const lowerBody = body.toLowerCase();
+      const titleStart = lowerBody.indexOf('<title');
+      const contentStart = titleStart >= 0 ? body.indexOf('>', titleStart) + 1 : -1;
+      const titleEnd = contentStart > 0 ? lowerBody.indexOf('</title>', contentStart) : -1;
+      return titleEnd > contentStart ? body.slice(contentStart, titleEnd).trim().slice(0, 100) : '';
+    };
+
+    loginResponseTitle = await readPageTitle(response);
+    const portalServedStaticPage =
+      loginResponseContentType.toLowerCase().includes('html') &&
+      loginResponseServer.toLowerCase().includes('amazons3') &&
+      loginSetCookieCount === 0;
+
+    if (portalServedStaticPage) {
+      loginOrigin = COURSE_ORIGIN;
+      response = await loginAt(loginOrigin);
+      loginResponseContentType = response.headers.get('content-type') || 'missing';
+      loginResponseServer = response.headers.get('server') || '';
+      loginSetCookieCount = response.headers.getSetCookie?.().length || 0;
+      loginResponseTitle = await readPageTitle(response);
+    }
 
     if (![200, 201, 202, 204, 302, 303].includes(response.status)) {
       throw new Error(`QUREO login failed (HTTP ${response.status}). Check the student ID/password and try again.`);
     }
 
-    const userResponse = await this.request(`${PORTAL}/oauth2/userinfo`, { method: 'GET' });
-    if (!userResponse.ok) throw new Error(`Login request returned HTTP ${response.status}, but account verification failed (HTTP ${userResponse.status}). Check the ID/password or complete any required account step.`);
-    const contentType = userResponse.headers.get('content-type') || '';
+    const userInfoAt = async origin => this.request(`${origin}/oauth2/userinfo`, { method: 'GET' });
+    let userResponse = await userInfoAt(loginOrigin);
+    let contentType = userResponse.headers.get('content-type') || '';
+    if (!userResponse.ok || !contentType.toLowerCase().includes('json')) {
+      const alternateOrigin = loginOrigin === PORTAL ? COURSE_ORIGIN : PORTAL;
+      const alternateResponse = await userInfoAt(alternateOrigin);
+      const alternateContentType = alternateResponse.headers.get('content-type') || '';
+      if (alternateResponse.ok && alternateContentType.toLowerCase().includes('json')) {
+        loginOrigin = alternateOrigin;
+        userResponse = alternateResponse;
+        contentType = alternateContentType;
+      }
+    }
+
+    if (!userResponse.ok) {
+      throw new Error(`Login request returned HTTP ${response.status}, but account verification failed (HTTP ${userResponse.status}). Check the ID/password or complete any required account step.`);
+    }
+
     if (!contentType.toLowerCase().includes('json')) {
       const responseBody = await userResponse.text().catch(() => '');
       const lowerBody = responseBody.toLowerCase();
@@ -214,7 +248,7 @@ export class QureoHttpClient {
       const titleContentStart = titleStart >= 0 ? responseBody.indexOf('>', titleStart) + 1 : -1;
       const titleEnd = titleContentStart > 0 ? lowerBody.indexOf('</title>', titleContentStart) : -1;
       const title = titleEnd > titleContentStart
-        ? responseBody.slice(titleContentStart, titleEnd).replaceAll('\\n', ' ').replaceAll('\\r', ' ').trim().slice(0, 100)
+        ? responseBody.slice(titleContentStart, titleEnd).trim().slice(0, 100)
         : '';
       let responsePath = '';
       try { responsePath = new URL(userResponse.url).pathname; } catch {}
@@ -234,10 +268,10 @@ export class QureoHttpClient {
         (loginResponseTitle ? ', page title: ' + loginResponseTitle : '') + ').'
       );
     }
+
     const userInfo = await userResponse.json().catch(() => ({}));
 
     // Some accounts establish the learning-host session only after the portal handshake.
-    // Failure here does not invalidate a verified portal login; the first API read will report it.
     try {
       await this.request(`${COURSE_ORIGIN}/?content_id=javascript_ar`, { method: 'GET' });
     } catch {
@@ -248,10 +282,16 @@ export class QureoHttpClient {
   }
 
   async getUserInfo() {
-    const response = await this.request(`${PORTAL}/oauth2/userinfo`, { method: 'GET' });
-    if (!response.ok) throw new Error(`Not logged in or session expired (HTTP ${response.status}). Run qureo login.`);
-    if (!(response.headers.get('content-type') || '').toLowerCase().includes('json')) throw new Error('QUREO returned a non-JSON login page. Run qureo login again.');
-    return response.json();
+    const failures = [];
+    for (const origin of [PORTAL, COURSE_ORIGIN]) {
+      const response = await this.request(`${origin}/oauth2/userinfo`, { method: 'GET' });
+      const contentType = response.headers.get('content-type') || '';
+      if (response.ok && contentType.toLowerCase().includes('json')) {
+        return response.json();
+      }
+      failures.push(`${origin}: HTTP ${response.status}, content-type ${contentType || 'missing'}`);
+    }
+    throw new Error(`Not logged in or session expired. QUREO user-info checks failed: ${failures.join('; ')}. Run qureo login.`);
   }
 
   saveSession(metadata = {}) {
