@@ -503,7 +503,7 @@ export async function verifyAccountCourses(client, user, {
         const audited = [];
 
         for (const chapter of selectedChapters) {
-          const id = String(chapter.id ?? '');
+          const id = String(chapter.id ?? chapter.chapter_id ?? '');
           if (!id) continue;
           const progress = progressById.get(id) || null;
           const sequence = chapter.seq ?? chapter.sequence ?? id;
