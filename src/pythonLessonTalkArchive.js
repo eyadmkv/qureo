@@ -7,6 +7,18 @@ export const PYTHON_LESSON_TALK_ARCHIVE_URL =
 export const PYTHON_LESSON_TALK_ARCHIVE_PATH =
   path.join(DATA_DIR, 'python-lesson-talk-answers.json');
 
+const BUILT_IN_PYTHON_LESSON_TALK_ANSWERS = {
+  '511001': {
+    name: 'أساسيات البرمجة والطباعة والتعليقات',
+    talks: {
+      '51100105006': {
+        kind: 'code',
+        value: '#This is a practice memo\nprint("Good morning")\nprint("Hello")\nprint("Good evening")'
+      }
+    }
+  }
+};
+
 function normalizeTalkAnswer(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   if (value.run_only === true) return null;
@@ -121,7 +133,39 @@ export async function syncPythonLessonTalkArchive({
   };
 }
 
+export function mergeBuiltInPythonLessonTalkAnswers(archive) {
+  if (!archive || typeof archive !== 'object' || !archive.chapters ||
+      typeof archive.chapters !== 'object') return archive;
+
+  const chapters = { ...archive.chapters };
+  const kinds = { choice: 0, code: 0, partial: 0, ...(archive.kinds || {}) };
+  let chapterCount = Number(archive.chapterCount) || Object.keys(chapters).length;
+  let answerCount = Number(archive.answerCount) || 0;
+
+  for (const [chapterId, builtInChapter] of Object.entries(BUILT_IN_PYTHON_LESSON_TALK_ANSWERS)) {
+    const existingChapter = chapters[chapterId];
+    const talks = { ...(existingChapter?.talks || {}) };
+    for (const [talkId, answer] of Object.entries(builtInChapter.talks)) {
+      if (Object.hasOwn(talks, talkId)) continue;
+      talks[talkId] = answer;
+      answerCount++;
+      kinds[answer.kind] = (kinds[answer.kind] || 0) + 1;
+    }
+    if (!existingChapter && Object.keys(talks).length) chapterCount++;
+    if (Object.keys(talks).length) {
+      chapters[chapterId] = {
+        name: existingChapter?.name || builtInChapter.name,
+        talks
+      };
+    }
+  }
+
+  return { ...archive, chapters, chapterCount, answerCount, kinds };
+}
+
 export function loadSavedPythonLessonTalkArchive(filePath = PYTHON_LESSON_TALK_ARCHIVE_PATH) {
   if (!fs.existsSync(filePath)) return null;
-  return parsePythonLessonTalkArchive(fs.readFileSync(filePath, 'utf8'));
+  return mergeBuiltInPythonLessonTalkAnswers(
+    parsePythonLessonTalkArchive(fs.readFileSync(filePath, 'utf8'))
+  );
 }
