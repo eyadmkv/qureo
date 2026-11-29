@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildLectureCompletionScript, buildRunCodeClickScript, isCodeEditorDescriptor, toCdpCookie, waitForApiIdle } from '../src/qureoBrowser.js';
+import { buildLectureCompletionScript, buildRunCodeClickScript, isCodeEditorDescriptor, isQureoIframeTarget, toCdpCookie, waitForApiIdle } from '../src/qureoBrowser.js';
 
 test('maps host-only session cookies to an exact HTTPS URL', () => {
   const result = toCdpCookie({
@@ -133,5 +133,40 @@ test('builds a scoped Run code click script for the exact Python exercise prompt
   assert.match(script, /51100104017/u);
   assert.match(script, /target\.click\(\)/u);
   assert.doesNotMatch(script, /__PROMPT__|__TALK_ID__/u);
+  assert.doesNotThrow(() => new Function(script));
+});
+
+
+test('only attaches to HTTPS QUREO iframe targets', () => {
+  assert.equal(isQureoIframeTarget({
+    type: 'iframe',
+    url: 'https://me-tp.qureo.education/embed/python'
+  }), true);
+  assert.equal(isQureoIframeTarget({
+    type: 'iframe',
+    url: 'https://lesson.qureo.education/runtime'
+  }), true);
+  assert.equal(isQureoIframeTarget({
+    type: 'iframe',
+    url: 'http://me-tp.qureo.education/embed/python'
+  }), false);
+  assert.equal(isQureoIframeTarget({
+    type: 'iframe',
+    url: 'https://example.com/embed/python'
+  }), false);
+  assert.equal(isQureoIframeTarget({
+    type: 'page',
+    url: 'https://me-tp.qureo.education/chapter/511001/lecture/511001040'
+  }), false);
+});
+
+test('recognizes the short Arabic Run button label in the generated script', () => {
+  const script = buildRunCodeClickScript(
+    'ابحث عن الأخطاء في البرنامج. إذا وجدت خطأً، فاضغط على تشغيل الكود.',
+    '51100104017'
+  );
+
+  assert.match(script, /normalize\('تشغيل'\)/u);
+  assert.match(script, /normalize\('execute'\)/u);
   assert.doesNotThrow(() => new Function(script));
 });
