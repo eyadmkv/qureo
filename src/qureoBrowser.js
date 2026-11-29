@@ -803,16 +803,24 @@ export class QureoLectureBrowser {
     const pageIdle = await this.waitForApiIdle(900, 18000);
     const uiReady = await this.evaluate(`(async () => {
       const roots = [document];
+      const seenRoots = new Set(roots);
       const deadline = Date.now() + 12000;
       const hasRunControl = () => {
         for (let index = 0; index < roots.length && index < 40; index++) {
           const root = roots[index];
-          if (root.querySelector('#code-exec') || root.querySelector('.mvZTpPcm.K5gnbTb6')) return true;
+          if (root.querySelector('#code-exec') || root.querySelector('.mvZTpPcm.K5gnbTb6') ||
+              root.querySelector('iframe')) return true;
           for (const node of root.querySelectorAll('*')) {
-            if (node.shadowRoot) roots.push(node.shadowRoot);
+            if (node.shadowRoot && !seenRoots.has(node.shadowRoot)) {
+              seenRoots.add(node.shadowRoot);
+              roots.push(node.shadowRoot);
+            }
             if (node.tagName === 'IFRAME') {
               try {
-                if (node.contentDocument) roots.push(node.contentDocument);
+                if (node.contentDocument && !seenRoots.has(node.contentDocument)) {
+                  seenRoots.add(node.contentDocument);
+                  roots.push(node.contentDocument);
+                }
               } catch {
               }
             }
