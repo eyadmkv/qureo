@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildLectureCompletionScript, isCodeEditorDescriptor, toCdpCookie, waitForApiIdle } from '../src/qureoBrowser.js';
+import { buildLectureCompletionScript, buildRunCodeClickScript, isCodeEditorDescriptor, toCdpCookie, waitForApiIdle } from '../src/qureoBrowser.js';
 
 test('maps host-only session cookies to an exact HTTPS URL', () => {
   const result = toCdpCookie({
@@ -121,4 +121,17 @@ test('returns false when API activity never becomes idle before timeout', async 
 
   assert.equal(result, false);
   assert.equal(currentTime, 250);
+});
+
+
+test('builds a scoped Run code click script for the exact Python exercise prompt', () => {
+  const prompt = 'ابحث عن الأخطاء في البرنامج. إذا وجدت خطأً، فاضغط على "تشغيل الكود".';
+  const script = buildRunCodeClickScript(prompt, '51100104017');
+
+  assert.match(script, /ابحث عن الأخطاء في البرنامج/u);
+  assert.match(script, /تشغيل الكود/u);
+  assert.match(script, /51100104017/u);
+  assert.match(script, /target\.click\(\)/u);
+  assert.doesNotMatch(script, /__PROMPT__|__TALK_ID__/u);
+  assert.doesNotThrow(() => new Function(script));
 });
