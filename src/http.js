@@ -223,7 +223,15 @@ export class QureoHttpClient {
       const responseContentType = response.headers.get('content-type') || 'missing';
       const responseServer = response.headers.get('server') || '';
       const challenge = response.headers.get('cf-mitigated') || '';
+      const cacheStatus = response.headers.get('x-cache') || '';
       const responseBody = await response.clone().text().catch(() => '');
+      const lowerBody = responseBody.toLowerCase();
+      const titleStart = lowerBody.indexOf('<title');
+      const titleContentStart = titleStart >= 0 ? responseBody.indexOf('>', titleStart) + 1 : -1;
+      const titleEnd = titleContentStart > 0 ? lowerBody.indexOf('</title>', titleContentStart) : -1;
+      const responseTitle = titleEnd > titleContentStart
+        ? responseBody.slice(titleContentStart, titleEnd).trim().slice(0, 100)
+        : '';
       let responseCode = '';
       try {
         const payload = JSON.parse(responseBody);
@@ -234,8 +242,10 @@ export class QureoHttpClient {
         ', content-type: ' + responseContentType +
         (responseServer ? ', server: ' + responseServer : '') +
         (challenge ? ', challenge: ' + challenge : '') +
+        (cacheStatus ? ', cache: ' + cacheStatus : '') +
+        (responseTitle ? ', page title: ' + responseTitle : '') +
         (responseCode ? ', response code: ' + responseCode : '') +
-        ', host: ' + loginOrigin + '). Check the student ID/password and try again.'
+        ', host: ' + loginOrigin + '). Check the student ID/password or the network policy.'
       );
     }
 
