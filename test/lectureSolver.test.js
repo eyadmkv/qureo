@@ -498,6 +498,28 @@ test('maps talk-archive text to one exact live choice label', () => {
   assert.equal(ambiguous.payload, undefined);
 });
 
+test('uses an exact talk-ID archive code answer when the guide cannot match the prompt', () => {
+  const answer = '#This is a practice memo\\nprint("Good morning")\\nprint("Hello")\\nprint("Good evening")';
+  const result = buildPythonTalkAnswer({
+    id: '51100105006',
+    type: 'try',
+    body: {
+      question: { text: 'أضف تعليقًا في بداية البرنامج، ثم اطبع Good morning وHello وGood evening.' },
+      codes: [{ lang: 'python' }]
+    }
+  }, [], { kind: 'code', value: answer });
+
+  assert.equal(result.source, 'Python lesson talk archive (exact talk ID)');
+  assert.deepEqual(result.payload, {
+    value: {
+      try: {
+        lang: 'python',
+        answer
+      }
+    }
+  });
+});
+
 test('matches a Python guide answer only when the exercise prompt is specific and unambiguous', () => {
   const prompt = 'What does the len function return for a list of values?';
   const guide = [{
