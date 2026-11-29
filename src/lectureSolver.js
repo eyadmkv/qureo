@@ -158,23 +158,25 @@ function feedbackCorrectChoices(choices) {
   });
 }
 
-function lessonBankAnswerForTalk(talk, lessonAnswer) {
-  if (!lessonAnswer || typeof lessonAnswer !== 'object') return null;
+function talkArchiveChoiceAnswer(talk, talkAnswer) {
+  if (!talkAnswer || typeof talkAnswer !== 'object') return null;
 
   const type = talkType(talk);
+  if (type === 'choice_survey' || type === 'survey') return null;
+
   const body = talkBody(talk);
   const choices = Array.isArray(body.choices)
     ? body.choices
     : Array.isArray(talk?.choices) ? talk.choices : [];
-  const hasCodes = Array.isArray(body.codes) && body.codes.length > 0;
-  const placeholders = placeholdersForTalk(talk);
+  if (!choices.length) {
+    return {
+      required: true,
+      reason: 'The talk-specific archive has an answer, but QUREO did not expose live choices to validate it.'
+    };
+  }
 
-  if (type === 'choice_survey' || type === 'survey') return null;
-
-  if (type === 'choice_question' || type === 'choice' || (choices.length && !hasCodes)) {
-    if (lessonAnswer.type !== 'choice') return null;
-    const choiceId = text(lessonAnswer.choice_id ?? lessonAnswer.value);
-    if (!choiceId) return null;
+  if (talkAnswer.kind === 'choice') {
+    const choiceId = text(talkAnswer.choice_id ?? talkAnswer.value);
     const matches = choices.filter(choice => [
       choice?.id,
       choice?.choice_id,
@@ -183,27 +185,37 @@ function lessonBankAnswerForTalk(talk, lessonAnswer) {
       choice?.choice?.id,
       choice?.choice?.value
     ].some(value => value !== undefined && value !== null && String(value) === choiceId));
-    if (matches.length !== 1) return null;
-    const value = choiceValue(matches[0]);
-    if (value === null) return null;
+    if (matches.length !== 1 || choiceValue(matches[0]) === null) {
+      return {
+        required: true,
+        reason: 'The talk-specific archive choice ID does not match exactly one live QUREO option.'
+      };
+    }
     return {
       required: true,
-      source: 'chapter answer bank',
-      payload: { value: { choice_question: { value } } }
+      source: 'Python lesson talk archive (choice ID)',
+      payload: { value: { choice_question: { value: choiceValue(matches[0]) } } }
     };
   }
 
-  if (placeholders.length || type === 'try_partial' || type === 'puzzle') return null;
-  if (!(['try', 'try_large', 'description', 'code', 'code_editor'].includes(type) || hasCodes)) {
-    return null;
+  if (talkAnswer.kind === 'code') {
+    const expected = compact(talkAnswer.value || '');
+    if (!expected) return null;
+    const matches = choices.filter(choice => compact(choiceLabel(choice)) === expected);
+    if (matches.length !== 1 || choiceValue(matches[0]) === null) {
+      return {
+        required: true,
+        reason: 'The talk-specific archive answer did not exactly match one live QUREO option.'
+      };
+    }
+    return {
+      required: true,
+      source: 'Python lesson talk archive (exact option text)',
+      payload: { value: { choice_question: { value: choiceValue(matches[0]) } } }
+    };
   }
-  const answer = text(lessonAnswer.answer_code ?? lessonAnswer.code ?? '');
-  if (!['description', 'code'].includes(lessonAnswer.type) || !answer) return null;
-  return {
-    required: true,
-    source: 'chapter answer bank',
-    payload: { value: { try: { lang: codeLanguage(talk), answer } } }
-  };
+
+  return null;
 }
 
 function extractGuideCode(answer) {
@@ -258,7 +270,7 @@ function explicitPuzzleAnswer(talk) {
   return '';
 }
 
-export function buildPythonTalkAnswer(talk, guideAnswers = [], lessonAnswer = null) {
+export function buildPythonTalkAnswer(talk, guideAnswers = [], talkAnswer = null) {
   const type = talkType(talk);
   const body = talkBody(talk);
   const choices = Array.isArray(body.choices)
@@ -305,9 +317,9 @@ export function buildPythonTalkAnswer(talk, guideAnswers = [], lessonAnswer = nu
       }
     }
 
-    return lessonBankAnswerForTalk(talk, lessonAnswer) || {
+    return talkArchiveChoiceAnswer(talk, talkAnswer) || {
       required: true,
-      reason: 'No verified correct choice was exposed and the Python guide did not identify one unambiguous option.'
+      reason: 'No verified correct choice was exposed and neither the Python guide nor the talk-specific archive identified one unambiguous option.'
     };
   }
 
@@ -352,7 +364,7 @@ export function buildPythonTalkAnswer(talk, guideAnswers = [], lessonAnswer = nu
     const guide = explicit ? null : answerFromGuide(talk, guideAnswers);
     const answer = explicit || guide?.answer || '';
     if (!answer) {
-      return lessonBankAnswerForTalk(talk, lessonAnswer) || {
+      return {
         required: true,
         reason: 'No QUREO model code was exposed and the Python guide could not confidently match this prompt.'
       };
@@ -509,7 +521,7 @@ function answerPayloadMatches(row, payload) {
 
 export async function solvePythonLecture(client, chapterId, lesson, {
   guideAnswers = [],
-  lessonAnswer = null,
+  talkAnswers = {},
   dryRun = false,
   onProgress = () => {}
 } = {}) {
@@ -548,11 +560,6 @@ export async function solvePythonLecture(client, chapterId, lesson, {
     throw new Error('QUREO did not expose the ordered talks array for lesson ' + lessonId + '.');
   }
 
-  const interactiveTalkCount = talks.filter(talk =>
-    buildPythonTalkAnswer(talk, guideAnswers).required
-  ).length;
-  const scopedLessonAnswer = interactiveTalkCount === 1 ? lessonAnswer : null;
-
   let studentPayload = await requestLectureApi(client, studentPath, { referer });
   let solved = 0;
   let readyToSubmit = 0;
@@ -569,7 +576,7 @@ export async function solvePythonLecture(client, chapterId, lesson, {
       continue;
     }
 
-    const result = buildPythonTalkAnswer(talk, guideAnswers, scopedLessonAnswer);
+    const result = buildPythonTalkAnswer(talk, guideAnswers, talkAnswers[String(id)] ?? null);
     if (!result.required) continue;
     required++;
 
