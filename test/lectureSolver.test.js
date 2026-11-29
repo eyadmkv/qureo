@@ -499,7 +499,7 @@ test('maps talk-archive text to one exact live choice label', () => {
 });
 
 test('uses an exact talk-ID archive code answer when the guide cannot match the prompt', () => {
-  const answer = '#This is a practice memo\\nprint("Good morning")\\nprint("Hello")\\nprint("Good evening")';
+  const answer = '#This is a practice memo\nprint("Good morning")\nprint("Hello")\nprint("Good evening")';
   const result = buildPythonTalkAnswer({
     id: '51100105006',
     type: 'try',
