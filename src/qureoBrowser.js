@@ -135,7 +135,7 @@ export function buildRunCodeClickScript(prompt, talkId) {
     const promptMatches = elements
       .filter(node => {
         const value = normalize(nodeText(node));
-        return needle && value.includes(needle) && value.length <= 1800;
+        return visible(node) && needle && value.includes(needle) && value.length <= 1800;
       })
       .sort((a, b) => normalize(nodeText(a)).length - normalize(nodeText(b)).length);
 
