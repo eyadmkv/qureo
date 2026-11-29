@@ -1,6 +1,7 @@
 import test from 'node:test';
+import { QureoHttpClient } from '../src/http.js';
 import assert from 'node:assert/strict';
-import { buildLectureCompletionScript, buildRunCodeClickScript, isCodeEditorDescriptor, isQureoIframeTarget, toCdpCookie, waitForApiIdle } from '../src/qureoBrowser.js';
+import { buildLectureCompletionScript, buildQureoLessonNavigationUrls, buildRunCodeClickScript, buildRunCodeReadinessScript, isCodeEditorDescriptor, isQureoIframeTarget, toCdpCookie, waitForApiIdle } from '../src/qureoBrowser.js';
 
 test('maps host-only session cookies to an exact HTTPS URL', () => {
   const result = toCdpCookie({
@@ -21,6 +22,20 @@ test('maps host-only session cookies to an exact HTTPS URL', () => {
     httpOnly: false,
     url: 'https://me-tp.qureo.education/'
   });
+});
+
+test('preserves SameSite=None when importing QUREO cookies', async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response('ok', {
+    headers: { 'set-cookie': 'session=abc; Path=/; Secure; HttpOnly; SameSite=None' }
+  });
+  try {
+    const client = new QureoHttpClient();
+    await client.request('https://me-tp.qureo.education/', { method: 'GET' });
+    assert.equal(client.jar.cookies[0]?.sameSite, 'None');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
 
 test('maps domain cookies and converts expiry to CDP seconds', () => {
@@ -124,6 +139,35 @@ test('returns false when API activity never becomes idle before timeout', async 
 });
 
 
+test('bootstraps the selected course before opening a QUREO lesson route', () => {
+  const urls = buildQureoLessonNavigationUrls(
+    'https://me-tp.qureo.education/chapter/511001/lecture/511001040',
+    'python_short_ar'
+  );
+
+  assert.equal(urls.courseHomeUrl, 'https://me-tp.qureo.education/?content_id=python_short_ar');
+  assert.equal(
+    urls.lessonUrl,
+    'https://me-tp.qureo.education/chapter/511001/lecture/511001040?content_id=python_short_ar'
+  );
+});
+
+test('does not add a course query when no course context is supplied', () => {
+  const urls = buildQureoLessonNavigationUrls(
+    'https://me-tp.qureo.education/chapter/511001/lecture/511001040'
+  );
+
+  assert.equal(urls.courseHomeUrl, null);
+  assert.equal(urls.lessonUrl, 'https://me-tp.qureo.education/chapter/511001/lecture/511001040');
+});
+
+test('rejects lesson navigation URLs outside the QUREO learning host', () => {
+  assert.throws(() =>
+    buildQureoLessonNavigationUrls('https://example.com/chapter/1/lecture/2', 'python_short_ar'),
+    /unexpected QUREO lesson/u
+  );
+});
+
 test('builds a scoped Run code click script for the exact Python exercise prompt', () => {
   const prompt = 'ابحث عن الأخطاء في البرنامج. إذا وجدت خطأً، فاضغط على "تشغيل الكود".';
   const script = buildRunCodeClickScript(prompt, '51100104017');
@@ -136,6 +180,20 @@ test('builds a scoped Run code click script for the exact Python exercise prompt
   assert.doesNotThrow(() => new Function(script));
 });
 
+
+test('waits for the exact exercise prompt and visible Run code control', () => {
+  const prompt = 'انقر على "تشغيل الكود" دون تعديل البرنامج.';
+  const script = buildRunCodeReadinessScript(prompt);
+
+  assert.match(script, /انقر على/u);
+  assert.match(script, /تشغيل الكود/u);
+  assert.match(script, /promptVisible && runButtonVisible/u);
+  assert.ok(script.includes('replace(/\\s+/gu'));
+  assert.match(script, /frameReady/u);
+  assert.doesNotMatch(script, /target\.click\(\)/u);
+  assert.doesNotMatch(script, /__PROMPT__/u);
+  assert.doesNotThrow(() => new Function(script));
+});
 
 test('only attaches to HTTPS QUREO iframe targets', () => {
   assert.equal(isQureoIframeTarget({

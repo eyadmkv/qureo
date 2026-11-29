@@ -50,7 +50,21 @@ export function toCdpCookie(cookie) {
   return result;
 }
 
+export function buildQureoLessonNavigationUrls(lectureUrl, contentId = '') {
+  const lesson = new URL(lectureUrl);
+  if (lesson.protocol !== 'https:' || lesson.origin !== COURSE_ORIGIN ||
+      !lesson.pathname.startsWith('/chapter/') || !lesson.pathname.includes('/lecture/')) {
+    throw new Error('Refusing to build navigation URLs for an unexpected QUREO lesson.');
+  }
 
+  const course = String(contentId || '').trim();
+  if (!course) return { courseHomeUrl: null, lessonUrl: lesson.href };
+
+  const home = new URL('/', COURSE_ORIGIN);
+  home.searchParams.set('content_id', course);
+  lesson.searchParams.set('content_id', course);
+  return { courseHomeUrl: home.href, lessonUrl: lesson.href };
+}
 
 export function isQureoIframeTarget(targetInfo = {}) {
   if (targetInfo.type !== 'iframe') return false;
@@ -122,7 +136,7 @@ export function buildRunCodeClickScript(prompt, talkId) {
       node.hasAttribute('onclick') || node.hasAttribute('data-action');
     const hasClasses = (node, tokens) => tokens.every(token => node.classList?.contains(token));
     const directIdButtons = elements.filter(node =>
-      node.id === 'code-exec' && visible(node) && isClickable(node)
+      node.matches?.('#code-exec') && visible(node) && isClickable(node)
     );
     const expectedButtonClasses = ['EyBp646g', 'ZNqls4I3', 'XmLR1VGG'];
     const knownButtons = directIdButtons.filter(node => {
@@ -230,6 +244,58 @@ export function buildRunCodeClickScript(prompt, talkId) {
   return script
     .replace('__PROMPT__', JSON.stringify(phrase))
     .replace('__TALK_ID__', JSON.stringify(String(talkId || '')));
+}
+
+export function buildRunCodeReadinessScript(prompt) {
+  const phrase = String(prompt || '').split(/[.!?؟]/u)[0].trim() || String(prompt || '').trim();
+  const script = String.raw`(() => {
+    const normalize = value => String(value || '')
+      .normalize('NFKC')
+      .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/gu, '')
+      .replace(/[ًٌٍَُِّْـ]/gu, '')
+      .replace(/\s+/gu, '')
+      .toLocaleLowerCase('ar');
+    const needle = normalize(__PROMPT__);
+    const runLabels = [
+      normalize('تشغيل الكود'),
+      normalize('تشغيل'),
+      normalize('run code'),
+      normalize('execute')
+    ];
+    const visible = node => {
+      const rect = node.getBoundingClientRect?.();
+      const style = node.ownerDocument?.defaultView?.getComputedStyle(node);
+      return Boolean(rect && rect.width > 0 && rect.height > 0 &&
+        style?.display !== 'none' && style?.visibility !== 'hidden');
+    };
+    const promptVisible = Boolean(needle &&
+      normalize(document.body?.innerText || '').includes(needle));
+    const runButtonVisible = [...document.querySelectorAll(
+      '#code-exec,button,[role="button"],[tabindex],[onclick],[data-action]'
+    )].some(node => {
+      if (!visible(node)) return false;
+      const label = normalize([
+        node.innerText,
+        node.textContent,
+        node.getAttribute('aria-label'),
+        node.getAttribute('title'),
+        node.getAttribute('data-tooltip')
+      ].filter(Boolean).join(' '));
+      return runLabels.some(candidate => label.includes(candidate));
+    });
+    const frameReady = [...document.querySelectorAll('iframe')].some(frame => {
+      if (!visible(frame)) return false;
+      try {
+        const url = new URL(frame.getAttribute('src') || frame.src, location.href);
+        return url.protocol === 'https:' &&
+          (url.hostname === 'qureo.education' || url.hostname.endsWith('.qureo.education'));
+      } catch {
+        return false;
+      }
+    });
+    return { ready: promptVisible && runButtonVisible, frameReady, promptVisible, runButtonVisible };
+  })()`;
+  return script.replace('__PROMPT__', JSON.stringify(phrase));
 }
 
 export function buildLectureCompletionScript(lessonId) {
@@ -465,9 +531,10 @@ export async function waitForApiIdle({
 }
 
 export class QureoLectureBrowser {
-  constructor(client, { onProgress = () => {} } = {}) {
+  constructor(client, { onProgress = () => {}, contentId = null } = {}) {
     this.client = client;
     this.onProgress = onProgress;
+    this.contentId = String(contentId || '').trim();
     this.child = null;
     this.profileDir = null;
     this.cdp = null;
@@ -578,7 +645,8 @@ export class QureoLectureBrowser {
     const onRequest = params => {
       try {
         const url = new URL(params.request.url);
-        if (url.origin !== COURSE_ORIGIN || !url.pathname.startsWith('/api/')) return;
+        if (url.origin !== COURSE_ORIGIN ||
+            (!url.pathname.startsWith('/api/') && url.pathname !== '/oauth2/userinfo')) return;
         this.inFlightApi.add(params.requestId);
         this.apiObservations.set(params.requestId, {
           path: url.pathname,
@@ -637,6 +705,33 @@ export class QureoLectureBrowser {
     return result.result?.value;
   }
 
+  async navigateToLesson(lessonId, lectureUrl) {
+    const { courseHomeUrl, lessonUrl } = buildQureoLessonNavigationUrls(lectureUrl, this.contentId);
+
+    if (courseHomeUrl) {
+      this.onProgress('  lesson ' + lessonId + ': initializing QUREO course context');
+      const homeLoaded = this.cdp.waitForEvent('Page.loadEventFired', this.sessionId, 30000);
+      const homeNavigation = await this.cdp.send('Page.navigate', { url: courseHomeUrl }, this.sessionId);
+      if (homeNavigation.errorText) {
+        throw new Error('QUREO course initialization failed: ' + homeNavigation.errorText);
+      }
+      await homeLoaded;
+      this.lastApiActivity = Date.now();
+      const homeIdle = await this.waitForApiIdle(900, 18000);
+      if (!homeIdle) {
+        this.onProgress('  lesson ' + lessonId + ': course context requests did not fully settle');
+      }
+      await sleep(400);
+    }
+
+    const loaded = this.cdp.waitForEvent('Page.loadEventFired', this.sessionId, 30000);
+    const navigation = await this.cdp.send('Page.navigate', { url: lessonUrl }, this.sessionId);
+    if (navigation.errorText) throw new Error('QUREO lesson navigation failed: ' + navigation.errorText);
+    await loaded;
+    this.lastApiActivity = Date.now();
+    return { courseHomeUrl, lessonUrl };
+  }
+
   async inspectLecture(lessonId, lectureUrl) {
     await this.start();
 
@@ -666,11 +761,7 @@ export class QureoLectureBrowser {
       }, this.sessionId);
 
       this.onProgress(`  lesson ${lessonId}: opening the live lesson in read-only audit mode`);
-      const loaded = this.cdp.waitForEvent('Page.loadEventFired', this.sessionId, 30000);
-      const navigation = await this.cdp.send('Page.navigate', { url: parsed.href }, this.sessionId);
-      if (navigation.errorText) throw new Error(`QUREO lesson navigation failed: ${navigation.errorText}`);
-      await loaded;
-      this.lastApiActivity = Date.now();
+      await this.navigateToLesson(lessonId, parsed.href);
       const pageIdle = await this.waitForApiIdle(900, 18000);
       if (!pageIdle) {
         this.onProgress(`  lesson ${lessonId}: page API requests did not fully settle; exercise state may remain unverified`);
@@ -838,13 +929,21 @@ export class QureoLectureBrowser {
       }, this.sessionId),
       this.cdp.on('Network.loadingFailed', params => {
         pushDiagnostic(failedResources, {
+          url: cleanDiagnosticUrl(this.apiObservations.get(params.requestId)?.path || ''),
           error: String(params.errorText || '').slice(0, 240),
           type: String(params.type || '')
         });
       }, this.sessionId),
       this.cdp.on('Network.responseReceived', params => {
         const response = params.response || {};
-        if (!String(response.url || '').includes('/api/')) return;
+        let responseUrl;
+        try {
+          responseUrl = new URL(response.url);
+        } catch {
+          return;
+        }
+        if (responseUrl.origin !== COURSE_ORIGIN ||
+            (!responseUrl.pathname.startsWith('/api/') && responseUrl.pathname !== '/oauth2/userinfo')) return;
         pushDiagnostic(apiResponses, {
           url: cleanDiagnosticUrl(response.url),
           status: Number(response.status || 0),
@@ -853,49 +952,29 @@ export class QureoLectureBrowser {
       }, this.sessionId)
     ];
     await this.cdp.send('Log.enable', {}, this.sessionId).catch(() => {});
-    const loaded = this.cdp.waitForEvent('Page.loadEventFired', this.sessionId, 30000);
-    const navigation = await this.cdp.send('Page.navigate', { url: parsed.href }, this.sessionId);
-    if (navigation.errorText) throw new Error('QUREO lesson navigation failed: ' + navigation.errorText);
-    await loaded;
-
-    this.lastApiActivity = Date.now();
+    await this.navigateToLesson(lessonId, parsed.href);
     const pageIdle = await this.waitForApiIdle(900, 18000);
-    const uiReady = await this.evaluate(`(async () => {
-      const roots = [document];
-      const seenRoots = new Set(roots);
-      const deadline = Date.now() + 12000;
-      const hasRunControl = () => {
-        for (let index = 0; index < roots.length && index < 40; index++) {
-          const root = roots[index];
-          if (root.querySelector('#code-exec') || root.querySelector('.mvZTpPcm.K5gnbTb6') ||
-              root.querySelector('iframe')) return true;
-          for (const node of root.querySelectorAll('*')) {
-            if (node.shadowRoot && !seenRoots.has(node.shadowRoot)) {
-              seenRoots.add(node.shadowRoot);
-              roots.push(node.shadowRoot);
-            }
-            if (node.tagName === 'IFRAME') {
-              try {
-                if (node.contentDocument && !seenRoots.has(node.contentDocument)) {
-                  seenRoots.add(node.contentDocument);
-                  roots.push(node.contentDocument);
-                }
-              } catch {
-              }
-            }
-            if (roots.length >= 40) break;
-          }
-        }
-        return roots.some(root => root.querySelector('#code-exec'));
-      };
+    const waitForExerciseUi = async () => {
+      const readinessScript = buildRunCodeReadinessScript(prompt);
+      const deadline = Date.now() + 15000;
+      let state = null;
       while (Date.now() < deadline) {
-        if (hasRunControl()) return true;
-        await new Promise(resolve => setTimeout(resolve, 200));
+        state = await this.evaluate(readinessScript);
+        if (state?.ready || state?.frameReady) return state;
+        await sleep(250);
       }
-      return false;
-    })()`);
+      return state || { ready: false, frameReady: false };
+    };
+    let readiness = await waitForExerciseUi();
+    if (!readiness.ready && !readiness.frameReady) {
+      this.onProgress('  lesson ' + lessonId + ': QUREO opened without rendering the target exercise; retrying lesson navigation once');
+      await this.navigateToLesson(lessonId, parsed.href);
+      await this.waitForApiIdle(900, 18000);
+      readiness = await waitForExerciseUi();
+    }
+    const uiReady = Boolean(readiness.ready || readiness.frameReady);
     if (!uiReady) {
-      this.onProgress('  lesson ' + lessonId + ': waiting ended before QUREO rendered #code-exec; collecting page diagnostics');
+      this.onProgress('  lesson ' + lessonId + ': target prompt and Run code control did not render after retry; collecting page diagnostics');
     }
     const page = await this.evaluate(`(() => ({
       href: location.href,
@@ -1145,11 +1224,7 @@ export class QureoLectureBrowser {
     }
 
     this.onProgress(`  lesson ${lessonId}: opening the lesson in a hidden Chrome session to initialize QUREO`);
-    const loaded = this.cdp.waitForEvent('Page.loadEventFired', this.sessionId, 30000);
-    const navigation = await this.cdp.send('Page.navigate', { url: parsed.href }, this.sessionId);
-    if (navigation.errorText) throw new Error(`QUREO lesson navigation failed: ${navigation.errorText}`);
-    await loaded;
-    this.lastApiActivity = Date.now();
+    await this.navigateToLesson(lessonId, parsed.href);
     const pageIdle = await this.waitForApiIdle();
     if (!pageIdle) {
       this.onProgress(`  lesson ${lessonId}: page API activity did not fully settle; continuing with bounded completion checks`);

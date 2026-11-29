@@ -178,6 +178,82 @@ test('uses a unique explicitly correct choice and never auto-selects surveys', (
   assert.match(survey.reason, /learner-selected/u);
 });
 
+test('uses the published answer for the exact known lesson survey only', () => {
+  const knownSurvey = {
+    id: '51100106016',
+    type: 'choice_survey',
+    body: {
+      question: { text: 'هل كل شيء ممتاز حتى الآن؟' },
+      choices: [
+        { id: 601, value: 'جيد', text: 'جيد' },
+        { id: 602, value: 'ممتاز', text: 'ممتاز.' }
+      ]
+    }
+  };
+  const result = buildPythonTalkAnswer(knownSurvey);
+
+  assert.equal(result.source, 'Python lesson guide (exact survey ID and option label)');
+  assert.deepEqual(result.payload, {
+    value: { choice_question: { value: 'ممتاز' } }
+  });
+
+  const unrelatedSurvey = buildPythonTalkAnswer({
+    ...knownSurvey,
+    id: '51100106017'
+  });
+  assert.equal(unrelatedSurvey.payload, undefined);
+  assert.match(unrelatedSurvey.reason, /learner-selected/u);
+
+  const ambiguousSurvey = buildPythonTalkAnswer({
+    ...knownSurvey,
+    body: {
+      ...knownSurvey.body,
+      choices: [
+        { id: 603, value: 'ممتاز', text: 'ممتاز' },
+        { id: 604, value: 'ممتاز', text: 'ممتاز' }
+      ]
+    }
+  });
+  assert.equal(ambiguousSurvey.payload, undefined);
+  assert.match(ambiguousSurvey.reason, /exactly one live QUREO option/u);
+});
+
+test('submits the exact guide-backed response for the known lesson survey and continues', async () => {
+  const survey = {
+    id: '51100106016',
+    type: 'choice_survey',
+    body: {
+      question: { text: 'هل كل شيء ممتاز حتى الآن؟' },
+      choices: [
+        { id: 611, value: 'جيد', text: 'جيد' },
+        { id: 612, value: 'ممتاز', text: 'ممتاز' }
+      ]
+    }
+  };
+  const { client, calls } = createClient({
+    talks: [
+      survey,
+      codeTalk('95', 'print("after survey")')
+    ]
+  });
+
+  const result = await solvePythonLecture(client, chapterId, { id: lectureId });
+
+  assert.deepEqual(result, {
+    dryRun: false,
+    required: 2,
+    solved: 2,
+    alreadyAnswered: 0,
+    completed: true
+  });
+  assert.deepEqual(
+    calls.find(call => call.path.endsWith('/lecture-talks/51100106016')).body,
+    { value: { choice_question: { value: 'ممتاز' } } }
+  );
+  assert.equal(calls.some(call => call.path.endsWith('/lecture-talks/95')), true);
+  assert.equal(calls.at(-1).path, '/api/study/students/lectures/' + lectureId + '/complete');
+});
+
 test('selects the first option for a known ungraded Chapter 1 lesson choice', () => {
   for (const id of ['51100101008', '51100102021', '51100104004']) {
     const result = buildPythonTalkAnswer({
@@ -498,6 +574,28 @@ test('maps talk-archive text to one exact live choice label', () => {
   assert.equal(ambiguous.payload, undefined);
 });
 
+test('uses an exact talk-ID archive code answer when the guide cannot match the prompt', () => {
+  const answer = '#This is a practice memo\nprint("Good morning")\nprint("Hello")\nprint("Good evening")';
+  const result = buildPythonTalkAnswer({
+    id: '51100105006',
+    type: 'try',
+    body: {
+      question: { text: 'أضف تعليقًا في بداية البرنامج، ثم اطبع Good morning وHello وGood evening.' },
+      codes: [{ lang: 'python' }]
+    }
+  }, [], { kind: 'code', value: answer });
+
+  assert.equal(result.source, 'Python lesson talk archive (exact talk ID)');
+  assert.deepEqual(result.payload, {
+    value: {
+      try: {
+        lang: 'python',
+        answer
+      }
+    }
+  });
+});
+
 test('matches a Python guide answer only when the exercise prompt is specific and unambiguous', () => {
   const prompt = 'What does the len function return for a list of values?';
   const guide = [{
@@ -652,7 +750,7 @@ test('stops immediately when QUREO rejects an exercise and leaves later tasks un
 
 test('runs the unchanged starter code for the known run-only Python exercise', async () => {
   const prompt = 'ابحث عن الأخطاء في البرنامج. إذا وجدت خطأً، فاضغط على "تشغيل الكود".';
-  const { client, calls, saved } = createClient({
+  const { client, calls } = createClient({
     talks: [
       {
         id: '51100104017',
@@ -669,15 +767,7 @@ test('runs the unchanged starter code for the known run-only Python exercise', a
   const lectureBrowser = {
     async runCodeExercise(lessonId, lectureUrl, options) {
       browserCalls.push({ lessonId, lectureUrl, options });
-      saved.set('51100104017', { executed: true });
-      return {
-        clicked: true,
-        successfulWrites: [{
-          method: 'PUT',
-          path: '/api/study/students/lecture-talks/51100104017',
-          status: 200
-        }]
-      };
+      return { clicked: true };
     }
   };
 
@@ -701,6 +791,52 @@ test('runs the unchanged starter code for the known run-only Python exercise', a
     call.path.endsWith('/lecture-talks/51100104017')), false);
   assert.equal(calls.some(call => call.method === 'PUT' &&
     call.path.endsWith('/lecture-talks/83')), true);
+  assert.equal(calls.at(-1).path, '/api/study/students/lectures/' + lectureId + '/complete');
+});
+
+test('runs the unchanged starter code for the exact run-only exercise in lesson 6', async () => {
+  const prompt = 'انقر على "تشغيل الكود" دون تعديل البرنامج.';
+  const { client, calls } = createClient({
+    talks: [
+      {
+        id: '51100105009',
+        type: 'try',
+        body: {
+          question: { text: prompt },
+          codes: [{ lang: 'python' }]
+        }
+      },
+      codeTalk('84', 'print("after lesson 6 run-only exercise")')
+    ]
+  });
+  const browserCalls = [];
+  const lectureBrowser = {
+    async runCodeExercise(lessonId, lectureUrl, options) {
+      browserCalls.push({ lessonId, lectureUrl, options });
+      return { clicked: true };
+    }
+  };
+
+  const result = await solvePythonLecture(client, chapterId, { id: lectureId }, {
+    lectureBrowser
+  });
+
+  assert.deepEqual(result, {
+    dryRun: false,
+    required: 2,
+    solved: 2,
+    alreadyAnswered: 0,
+    completed: true
+  });
+  assert.deepEqual(browserCalls, [{
+    lessonId: lectureId,
+    lectureUrl: 'https://me-tp.qureo.education/chapter/700/lecture/7001',
+    options: { talkId: '51100105009', prompt }
+  }]);
+  assert.equal(calls.some(call => call.method === 'PUT' &&
+    call.path.endsWith('/lecture-talks/51100105009')), false);
+  assert.equal(calls.some(call => call.method === 'PUT' &&
+    call.path.endsWith('/lecture-talks/84')), true);
   assert.equal(calls.at(-1).path, '/api/study/students/lectures/' + lectureId + '/complete');
 });
 
@@ -735,21 +871,24 @@ test('skips the run-only Python exercise when QUREO already exposes its executio
   assert.equal(calls.some(call => call.path.endsWith('/lecture-talks/51100104017')), false);
 });
 
-test('does not accept an unrelated successful QUREO write as a Run code result', async () => {
+test('stops when QUREO does not confirm the exact Run code button click', async () => {
   const { client, calls } = createClient({
-    talks: [{
-      id: '51100104017',
-      type: 'try',
-      body: {
-        question: { text: 'ابحث عن الأخطاء في البرنامج' },
-        codes: [{ lang: 'python' }]
-      }
-    }]
+    talks: [
+      {
+        id: '51100104017',
+        type: 'try',
+        body: {
+          question: { text: 'ابحث عن الأخطاء في البرنامج' },
+          codes: [{ lang: 'python' }]
+        }
+      },
+      codeTalk('83', 'print("must not run")')
+    ]
   });
   const lectureBrowser = {
     async runCodeExercise() {
       return {
-        clicked: true,
+        clicked: false,
         successfulWrites: [{
           method: 'PUT',
           path: '/api/study/students/lectures/7001',
@@ -761,9 +900,8 @@ test('does not accept an unrelated successful QUREO write as a Run code result',
 
   await assert.rejects(
     solvePythonLecture(client, chapterId, { id: lectureId }, { lectureBrowser }),
-    /neither a successful execution request nor a saved execution signal/u
+    /QUREO did not confirm the Run code action/u
   );
-  assert.equal(calls.some(call => call.path.endsWith('/lecture-talks/51100104017')), false);
   assert.equal(calls.some(call => call.path.endsWith('/lecture-talks/83')), false);
   assert.equal(calls.some(call => call.path.endsWith('/lectures/' + lectureId + '/complete')), false);
 });
