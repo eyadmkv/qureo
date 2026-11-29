@@ -196,6 +196,18 @@ test('uses unambiguous teacher praise in after_talks as the correct choice signa
     value: { choice_question: { value: 'first' } }
   });
 
+  const negative = buildPythonTalkAnswer({
+    id: '4c-negative',
+    type: 'choice_question',
+    body: {
+      choices: [
+        { id: 4251, value: 'first', after_talks: [{ body: { serif: "That's not correct." } }] },
+        { id: 4252, value: 'second', after_talks: [{ body: { serif: 'Try again.' } }] }
+      ]
+    }
+  });
+  assert.equal(negative.payload, undefined);
+
   const ambiguous = buildPythonTalkAnswer({
     id: '4b',
     type: 'choice_question',
