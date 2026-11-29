@@ -3,9 +3,100 @@ import test from 'node:test';
 import {
   analyzeLessonSnapshot,
   collectLessonExercises,
+  extractChapterLectures,
   extractJewelStatus,
   verifyAccountCourses
 } from '../src/verify.js';
+
+test('preserves lectures returned beside the chapter object', () => {
+  const chapterPayload = {
+    chapter: {
+      id: 90001,
+      name: 'مقدمة',
+      question_count: 6
+    },
+    lectures: [
+      { id: 90001010, seq: 1, title: 'ما هي البرمجة؟ (١)' },
+      { id: 90001020, seq: 2, title: 'ما هي البرمجة؟ (٢)' },
+      { id: 90001030, seq: 3, title: 'كيفية استخدام المحرر' }
+    ],
+    section: { id: 5, course_id: 'javascript_ar' }
+  };
+
+  assert.deepEqual(extractChapterLectures(chapterPayload), chapterPayload.lectures);
+});
+
+test('preserves lectures from a wrapped chapter metadata response', () => {
+  const lectures = [{ id: 90001010, title: 'Lesson' }];
+  assert.deepEqual(
+    extractChapterLectures({ data: { chapter: { id: 90001 }, lectures } }),
+    lectures
+  );
+});
+
+test('verify audits lessons from the real chapter response shape', async () => {
+  const lectureRequests = [];
+  const client = {
+    jar: { cookies: [], header: () => '' },
+    async request() {
+      return { ok: true };
+    },
+    async json(path) {
+      if (path === '/courses/javascript_ar') {
+        return { course: { name: 'JavaScript' }, basic_section: { id: 5 } };
+      }
+      if (path === '/sections/5') {
+        return [{ id: 90001, seq: 1, name: 'مقدمة', question_count: 1 }];
+      }
+      if (path === '/students/sections/5/chapters') {
+        return [{
+          chapter_id: 90001,
+          completed_at: '2026-11-20T10:00:00Z',
+          best_correct_count: 1,
+          question_count: 1
+        }];
+      }
+      if (path === '/chapters/90001') {
+        return {
+          chapter: { id: 90001, name: 'مقدمة', question_count: 1, test_type: 'review' },
+          lectures: [{ id: 90001010, seq: 1, title: 'كيفية استخدام المحرر' }],
+          section: { id: 5, course_id: 'javascript_ar' }
+        };
+      }
+      if (path === '/lectures/90001010') {
+        lectureRequests.push(path);
+        return {
+          lecture: { id: 90001010 },
+          exercises: [{
+            id: 'code-1',
+            type: 'javascript_code',
+            title: 'Run the code',
+            progress: {
+              executed: false,
+              studentCode: 'console.log(1);'
+            }
+          }]
+        };
+      }
+      if (path === '/students/chapters/90001/review/result') {
+        return { result: { correct_count: 1 } };
+      }
+      throw new Error('Unexpected API path: ' + path);
+    }
+  };
+
+  const report = await verifyAccountCourses(client, {
+    available_courses: [{ content_id: 'javascript_ar', name: 'JavaScript' }]
+  });
+
+  assert.deepEqual(lectureRequests, ['/lectures/90001010']);
+  assert.equal(report.totals.chapters, 1);
+  assert.equal(report.totals.lessons, 1);
+  assert.equal(report.totals.exercises, 1);
+  assert.equal(report.totals.incompleteExercises, 1);
+  assert.equal(report.courses[0].chapters[0].status, 'incomplete');
+  assert.equal(report.courses[0].chapters[0].lessons[0].exercises[0].issue, 'not_completed');
+});
 
 test('detects a blank saved answer in a JavaScript code exercise', () => {
   const exercises = collectLessonExercises([{
