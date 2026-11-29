@@ -24,7 +24,7 @@ function codeTalk(id, answer, prompt = 'Print the greeting') {
   };
 }
 
-function createClient({ talks, initialTalks = [], rejectedTalkId = null, ungradedFalseTalkId = null, assessment = null } = {}) {
+function createClient({ talks, initialTalks = [], rejectedTalkId = null, ungradedFalseTalkId = null, studentProgressNotFound = false, assessment = null } = {}) {
   const saved = new Map(initialTalks.map(row => [
     String(row.talk_id ?? row.id),
     row.value ?? row
@@ -46,6 +46,7 @@ function createClient({ talks, initialTalks = [], rejectedTalkId = null, ungrade
       }
 
       if (parsed.pathname === '/api/study/students/lectures/' + lectureId && method === 'GET') {
+        if (studentProgressNotFound) return response({ message: 'Not found' }, 404);
         return response({
           talks: [...saved.entries()].map(([talk_id, value]) => ({ talk_id, value }))
         });
@@ -882,4 +883,29 @@ test('completes Python lesson exercises before bootstrapping a missing assessmen
   assert.ok(persisted.some(record =>
     record.questionKey === '79999' && record.answerText === modelAnswer
   ));
+});
+
+
+test('dry-run treats missing student progress as empty and keeps requests read-only', async () => {
+  const { client, calls } = createClient({
+    talks: [codeTalk('74', 'print("ready")')],
+    studentProgressNotFound: true
+  });
+  const messages = [];
+
+  const result = await solvePythonLecture(client, chapterId, { id: lectureId }, {
+    dryRun: true,
+    onProgress: message => messages.push(message)
+  });
+
+  assert.deepEqual(result, {
+    dryRun: true,
+    required: 1,
+    solved: 1,
+    alreadyAnswered: 0,
+    completed: false
+  });
+  assert.ok(calls.every(call => call.method === 'GET'));
+  assert.equal(calls.some(call => call.method === 'PUT'), false);
+  assert.match(messages.join('\n'), /\[dry-run\].*QUREO model answer/u);
 });

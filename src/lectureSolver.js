@@ -683,7 +683,13 @@ export async function solvePythonLecture(client, chapterId, lesson, {
     throw new Error('QUREO did not expose the ordered talks array for lesson ' + lessonId + '.');
   }
 
-  let studentPayload = await requestLectureApi(client, studentPath, { referer });
+  let studentPayload;
+  try {
+    studentPayload = await requestLectureApi(client, studentPath, { referer });
+  } catch (error) {
+    if (!dryRun || error.status !== 404) throw error;
+    studentPayload = {};
+  }
   let solved = 0;
   let readyToSubmit = 0;
   let alreadyAnswered = 0;
