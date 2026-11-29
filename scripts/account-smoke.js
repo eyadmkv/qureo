@@ -6,7 +6,7 @@ const userId = process.env.USERID?.trim();
 const password = process.env.PASSWORD;
 
 assert.ok(userId, 'Missing USERID repository secret.');
-assert.ok(/^\\d+$/u.test(userId), 'USERID must contain only the numeric QUREO student ID. The secret value was not printed.');
+assert.ok(/^\d+$/u.test(userId), 'USERID must contain only the numeric QUREO student ID. The secret value was not printed.');
 assert.ok(password, 'Missing PASSWORD repository secret.');
 
 const client = new QureoHttpClient();
