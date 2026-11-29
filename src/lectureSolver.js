@@ -261,26 +261,31 @@ const UNGRADED_PYTHON_CHOICE_TALK_IDS = new Set([
 
 function ungradedPythonChoiceAnswer(talk, choices) {
   const talkId = String(talk?.id ?? talk?.talk_id ?? talk?.lecture_talk_id ?? '');
-  if (!UNGRADED_PYTHON_CHOICE_TALK_IDS.has(talkId) || !choices.length) return null;
+  if (!UNGRADED_PYTHON_CHOICE_TALK_IDS.has(talkId)) return null;
 
-  const hasGradingMetadata = choices.some(choice =>
-    [choice, choice?.choice].some(row =>
-      row && ['correct', 'is_correct', 'answer_correct'].some(key =>
-        typeof row[key] === 'boolean'
-      )
-    )
-  );
-  if (hasGradingMetadata) return null;
-
-  const hasFeedback = choices.some(choice =>
-    [choice?.after_talks, choice?.choice?.after_talks].some(rows =>
-      Array.isArray(rows) && rows.length > 0
-    )
-  );
-  if (hasFeedback) return null;
+  const body = talkBody(talk);
+  const question = body.question && typeof body.question === 'object'
+    ? body.question
+    : talk?.question && typeof talk.question === 'object'
+      ? talk.question
+      : {};
+  if (!choices.length) {
+    return {
+      required: true,
+      reason: 'This known ungraded lesson choice has no readable options. Talk fields: ' +
+        Object.keys(talk || {}).join(', ') + '; body fields: ' +
+        Object.keys(body).join(', ') + '; question fields: ' +
+        Object.keys(question).join(', ') + '.'
+    };
+  }
 
   const selected = choices.find(choice => choiceValue(choice) !== null);
-  if (!selected) return null;
+  if (!selected) {
+    return {
+      required: true,
+      reason: 'This known ungraded lesson choice exposes options without a usable choice ID or value.'
+    };
+  }
 
   return {
     required: true,
