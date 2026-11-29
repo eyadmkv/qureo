@@ -13,14 +13,20 @@ function firstText(values) {
 }
 
 function talkType(talk) {
-  return String(
-    talk?.type ??
-    talk?.kind ??
-    talk?.body?.type ??
-    talk?.body?.question?.type ??
-    talk?.question?.type ??
-    ''
-  )
+  const body = talkBody(talk);
+  return String(firstText([
+    talk?.type,
+    talk?.kind,
+    body.type,
+    body.question?.type,
+    body.question?.question?.type,
+    body.question?.choice_question?.type,
+    talk?.question?.type,
+    talk?.question?.question?.type,
+    talk?.question?.choice_question?.type,
+    body.choice_question?.type,
+    talk?.choice_question?.type
+  ]))
     .trim()
     .toLowerCase()
     .replace(/[\s-]+/gu, '_');
@@ -28,6 +34,22 @@ function talkType(talk) {
 
 function talkBody(talk) {
   return talk?.body && typeof talk.body === 'object' ? talk.body : {};
+}
+
+function nestedChoiceArrays(value, path = 'talk', seen = new Set(), output = []) {
+  if (!value || typeof value !== 'object' || Array.isArray(value) || seen.has(value)) return output;
+  seen.add(value);
+
+  for (const [key, child] of Object.entries(value)) {
+    const childPath = path + '.' + key;
+    if ((key === 'choices' || key === 'options') && Array.isArray(child)) {
+      output.push({ path: childPath, rows: child });
+    } else if (child && typeof child === 'object' && !Array.isArray(child)) {
+      nestedChoiceArrays(child, childPath, seen, output);
+    }
+  }
+
+  return output;
 }
 
 function talkChoices(talk) {
@@ -40,7 +62,7 @@ function talkChoices(talk) {
     talk?.choice_question,
     ...questions.map(question => question.choice_question)
   ].filter(row => row && typeof row === 'object');
-  const candidates = [
+  const preferred = [
     body.choices,
     talk?.choices,
     ...questions.flatMap(question => [question.choices, question.options]),
@@ -48,9 +70,26 @@ function talkChoices(talk) {
     talk?.options,
     ...choiceQuestions.flatMap(question => [question.choices, question.options])
   ];
-  return candidates.find(rows => Array.isArray(rows) && rows.length) ??
-    candidates.find(Array.isArray) ??
-    [];
+  const candidates = [
+    ...preferred.filter(Array.isArray).map(rows => ({ path: 'preferred', rows })),
+    ...nestedChoiceArrays(talk)
+  ];
+  const unique = [];
+  const seen = new Set();
+  for (const candidate of candidates) {
+    if (seen.has(candidate.rows)) continue;
+    seen.add(candidate.rows);
+    if (candidate.rows.length) unique.push(candidate);
+  }
+  if (!unique.length) return [];
+
+  unique.sort((a, b) => {
+    const usableA = a.rows.filter(choice => choiceValue(choice) !== null).length;
+    const usableB = b.rows.filter(choice => choiceValue(choice) !== null).length;
+    return usableB - usableA;
+  });
+
+  return unique[0].rows;
 }
 
 function talkQuestion(talk) {
@@ -119,34 +158,52 @@ function compact(value) {
   return normalizeText(value).replace(/\s+/gu, '');
 }
 
+function choiceLayers(choice) {
+  const rows = [];
+  const queue = [choice];
+  const seen = new Set();
+
+  while (queue.length && rows.length < 12) {
+    const current = queue.shift();
+    if (!current || typeof current !== 'object' || seen.has(current)) continue;
+    seen.add(current);
+    rows.push(current);
+
+    for (const key of ['choice', 'option', 'answer', 'data', 'item', 'payload', 'value']) {
+      const child = current[key];
+      if (child && typeof child === 'object' && !Array.isArray(child)) queue.push(child);
+    }
+  }
+
+  return rows;
+}
+
 function choiceLabel(choice) {
-  return firstText([
-    choice?.text,
-    choice?.content,
-    choice?.label,
-    choice?.name,
-    choice?.value,
-    choice?.choice?.text,
-    choice?.choice?.content,
-    choice?.option?.text,
-    choice?.option?.content
-  ]);
+  if (typeof choice === 'string' || typeof choice === 'number') return String(choice);
+  for (const row of choiceLayers(choice)) {
+    const value = firstText([row.text, row.content, row.label, row.name, row.value]);
+    if (value) return value;
+  }
+  return '';
 }
 
 function choiceValue(choice) {
-  const value = choice?.value ?? choice?.id ?? choice?.choice_id ?? choice?.option_id ??
-    choice?.choice?.value ?? choice?.choice?.id ??
-    choice?.option?.value ?? choice?.option?.id;
-  return value === undefined || value === null ? null : String(value);
+  if (typeof choice === 'string' || typeof choice === 'number') return String(choice);
+  for (const row of choiceLayers(choice)) {
+    for (const key of ['value', 'id', 'choice_id', 'option_id']) {
+      const value = row[key];
+      if (typeof value === 'string' || typeof value === 'number') return String(value);
+    }
+  }
+  return null;
 }
 
 function explicitCorrectChoices(choices) {
-  return choices.filter(choice =>
-    choice?.correct === true ||
-    choice?.is_correct === true ||
-    choice?.answer_correct === true ||
-    choice?.choice?.correct === true
-  );
+  return choices.filter(choice => choiceLayers(choice).some(row =>
+    row.correct === true ||
+    row.is_correct === true ||
+    row.answer_correct === true
+  ));
 }
 
 function feedbackText(row) {
@@ -163,10 +220,9 @@ function feedbackText(row) {
 }
 
 function choiceHasCorrectFeedback(choice) {
-  const feedbackRows = [
-    ...(Array.isArray(choice?.after_talks) ? choice.after_talks : []),
-    ...(Array.isArray(choice?.choice?.after_talks) ? choice.choice.after_talks : [])
-  ];
+  const feedbackRows = choiceLayers(choice).flatMap(row =>
+    Array.isArray(row.after_talks) ? row.after_talks : []
+  );
   return feedbackRows.some(row => {
     const message = feedbackText(row).normalize('NFKC').toLocaleLowerCase('ar');
     if (!message) return false;
@@ -256,10 +312,24 @@ const UNGRADED_PYTHON_CHOICE_TALK_IDS = new Set([
 
 function ungradedPythonChoiceAnswer(talk, choices) {
   const talkId = String(talk?.id ?? talk?.talk_id ?? talk?.lecture_talk_id ?? '');
-  if (!UNGRADED_PYTHON_CHOICE_TALK_IDS.has(talkId) || choices.length !== 3) return null;
+  if (!UNGRADED_PYTHON_CHOICE_TALK_IDS.has(talkId)) return null;
+
+  if (choices.length !== 3) {
+    return {
+      required: true,
+      reason: 'Known ungraded exercise ' + talkId + ' exposed ' + choices.length +
+        ' readable options; exactly three are required for the safe first-option rule.'
+    };
+  }
 
   const values = choices.map(choiceValue);
-  if (values.some(value => value === null) || new Set(values).size !== 3) return null;
+  if (values.some(value => value === null) || new Set(values).size !== 3) {
+    return {
+      required: true,
+      reason: 'Known ungraded exercise ' + talkId +
+        ' exposed three options, but their nested option values were missing or duplicated.'
+    };
+  }
 
   return {
     required: true,
