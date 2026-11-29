@@ -236,6 +236,53 @@ test('reads lesson choices nested under either question field', () => {
   });
 });
 
+test('finds deeply nested Python lesson options and option identifiers', () => {
+  const result = buildPythonTalkAnswer({
+    id: '51100101008',
+    body: {
+      question: {
+        data: {
+          question: {
+            multiple_choice: {
+              options: [
+                { option: { choice: { id: 951, text: 'first nested option' } } },
+                { option: { choice: { id: 952, text: 'second nested option' } } },
+                { option: { choice: { id: 953, text: 'third nested option' } } }
+              ]
+            }
+          }
+        }
+      }
+    }
+  });
+
+  assert.equal(result.ungraded, true);
+  assert.deepEqual(result.payload, {
+    value: { choice_question: { value: '951' } }
+  });
+});
+
+test('detects correct flags and feedback through nested Python choice objects', () => {
+  const result = buildPythonTalkAnswer({
+    id: 'nested-correct',
+    type: 'choice_question',
+    body: {
+      question: {
+        data: {
+          options: [
+            { option: { choice: { id: 961, text: 'wrong', correct: false } } },
+            { option: { choice: { id: 962, text: 'right', after_talks: [{ body: { text: 'أحسنت! إجابة صحيحة.' } }] } } }
+          ]
+        }
+      }
+    }
+  });
+
+  assert.deepEqual(result.payload, {
+    value: { choice_question: { value: '962' } }
+  });
+});
+
 test('keeps arbitrary-choice submission limited to the known ungraded talk IDs', () => {
   const otherThreeOptionChoice = buildPythonTalkAnswer({
     id: '51100101009',
