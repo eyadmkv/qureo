@@ -56,6 +56,12 @@ function parseSetCookie(header, requestUrl) {
     if (key === 'domain' && value) { cookie.domain = value.replace(/^\./, '').toLowerCase(); cookie.hostOnly = false; }
     if (key === 'path' && value.startsWith('/')) cookie.path = value;
     if (key === 'secure') cookie.secure = true;
+    if (key === 'samesite') {
+      const sameSite = value.toLowerCase();
+      if (['strict', 'lax', 'none'].includes(sameSite)) {
+        cookie.sameSite = sameSite[0].toUpperCase() + sameSite.slice(1);
+      }
+    }
     if (key === 'max-age') cookie.expires = Date.now() + Math.max(0, Number(value) || 0) * 1000;
     if (key === 'expires' && value) { const date = Date.parse(value); if (Number.isFinite(date)) cookie.expires = date; }
   }
