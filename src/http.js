@@ -193,7 +193,23 @@ export class QureoHttpClient {
     const userResponse = await this.request(`${PORTAL}/oauth2/userinfo`, { method: 'GET' });
     if (!userResponse.ok) throw new Error(`Login request returned HTTP ${response.status}, but account verification failed (HTTP ${userResponse.status}). Check the ID/password or complete any required account step.`);
     const contentType = userResponse.headers.get('content-type') || '';
-    if (!contentType.toLowerCase().includes('json')) throw new Error('QUREO login verification did not return JSON. Check the account credentials and try again.');
+    if (!contentType.toLowerCase().includes('json')) {
+      const responseBody = await userResponse.text().catch(() => '');
+      const title = responseBody.match(/<title[^>]*>([\\s\\S]*?)<\\/title>/i)?.[1]
+        ?.replace(/\\s+/gu, ' ').trim().slice(0, 100) || '';
+      let responsePath = '';
+      try { responsePath = new URL(userResponse.url).pathname; } catch {}
+      const server = userResponse.headers.get('server') || '';
+      const challenge = userResponse.headers.get('cf-mitigated') || '';
+      throw new Error(
+        'QUREO login verification did not return JSON ' +
+        '(HTTP ' + userResponse.status + ', content-type: ' + (contentType || 'missing') +
+        ', path: ' + (responsePath || '/oauth2/userinfo') +
+        (server ? ', server: ' + server : '') +
+        (challenge ? ', challenge: ' + challenge : '') +
+        (title ? ', page title: ' + title : '') + ').'
+      );
+    }
     const userInfo = await userResponse.json().catch(() => ({}));
 
     // Some accounts establish the learning-host session only after the portal handshake.
