@@ -794,6 +794,65 @@ export class QureoLectureBrowser {
     this.lastApiActivity = Date.now();
 
     this.onProgress('  lesson ' + lessonId + ': opening the exact exercise in a hidden browser');
+    const browserErrors = [];
+    const failedResources = [];
+    const apiResponses = [];
+    const cleanDiagnosticUrl = value => {
+      try {
+        const url = new URL(value);
+        return url.origin + url.pathname;
+      } catch {
+        return String(value || '').slice(0, 240);
+      }
+    };
+    const pushDiagnostic = (list, value) => {
+      if (list.length < 30) list.push(value);
+    };
+    const removeDiagnostics = [
+      this.cdp.on('Runtime.exceptionThrown', params => {
+        const details = params.exceptionDetails || {};
+        pushDiagnostic(browserErrors, {
+          kind: 'exception',
+          text: String(details.text || '').slice(0, 300),
+          description: String(details.exception?.description || '').slice(0, 500),
+          url: cleanDiagnosticUrl(details.url),
+          line: details.lineNumber
+        });
+      }, this.sessionId),
+      this.cdp.on('Runtime.consoleAPICalled', params => {
+        if (params.type !== 'error') return;
+        pushDiagnostic(browserErrors, {
+          kind: 'console',
+          text: (params.args || []).map(arg => String(arg.value ?? arg.description ?? '')).join(' ').slice(0, 500)
+        });
+      }, this.sessionId),
+      this.cdp.on('Log.entryAdded', params => {
+        const entry = params.entry || {};
+        if (!['error', 'warning'].includes(entry.level)) return;
+        pushDiagnostic(browserErrors, {
+          kind: 'log',
+          level: entry.level,
+          text: String(entry.text || '').slice(0, 500),
+          url: cleanDiagnosticUrl(entry.url)
+        });
+      }, this.sessionId),
+      this.cdp.on('Network.loadingFailed', params => {
+        pushDiagnostic(failedResources, {
+          error: String(params.errorText || '').slice(0, 240),
+          type: String(params.type || '')
+        });
+      }, this.sessionId),
+      this.cdp.on('Network.responseReceived', params => {
+        const response = params.response || {};
+        if (!String(response.url || '').includes('/api/')) return;
+        pushDiagnostic(apiResponses, {
+          url: cleanDiagnosticUrl(response.url),
+          status: Number(response.status || 0),
+          mimeType: String(response.mimeType || '').slice(0, 100)
+        });
+      }, this.sessionId)
+    ];
+    await this.cdp.send('Log.enable', {}, this.sessionId).catch(() => {});
     const loaded = this.cdp.waitForEvent('Page.loadEventFired', this.sessionId, 30000);
     const navigation = await this.cdp.send('Page.navigate', { url: parsed.href }, this.sessionId);
     if (navigation.errorText) throw new Error('QUREO lesson navigation failed: ' + navigation.errorText);
@@ -983,6 +1042,13 @@ export class QureoLectureBrowser {
             visible: Boolean(button.getBoundingClientRect().width && button.getBoundingClientRect().height)
           })),
           exerciseCardCount: document.querySelectorAll('.mvZTpPcm.K5gnbTb6').length,
+          bodyClasses: clean(document.body?.className),
+          bodyChildren: [...(document.body?.children || [])].slice(0, 20).map(node => ({
+            tag: node.tagName,
+            id: clean(node.id),
+            className: clean(typeof node.className === 'string' ? node.className : ''),
+            text: clean(node.innerText || node.textContent).slice(0, 160)
+          })),
           iframes: [...document.querySelectorAll('iframe')].slice(0, 12).map(frame => ({
             src: clean(frame.src),
             title: clean(frame.title),
@@ -991,6 +1057,7 @@ export class QureoLectureBrowser {
           }))
         };
       })()`).catch(() => null);
+      for (const remove of removeDiagnostics) remove();
       const frameSummary = frameDiagnostics.slice(0, 8).map(frame =>
         frame.url + ': ' + (frame.error || frame.reason || 'no matching control') +
         ' [' + Number(frame.promptMatches || 0) + ' prompt, ' +
@@ -1003,10 +1070,14 @@ export class QureoLectureBrowser {
         ' (' + Number(click?.promptMatches || 0) + ' main-frame prompt match(es), ' +
         Number(click?.runButtonCount || 0) + ' main-frame Run code control(s)).' +
         (frameSummary ? ' QUREO iframe scan: ' + frameSummary : ' No QUREO iframe targets were available.') +
+        ' Browser errors: ' + JSON.stringify(browserErrors) +
+        ' Failed resources: ' + JSON.stringify(failedResources) +
+        ' API responses: ' + JSON.stringify(apiResponses) +
         ' Page: ' + JSON.stringify(pageDetails)
       );
     }
 
+    for (const remove of removeDiagnostics) remove();
     this.onProgress('  exercise ' + talkId + ': clicked ' + (click.buttonLabel || 'Run code') +
       (clickedFrameUrl ? ' inside QUREO iframe ' + clickedFrameUrl : ' in the lesson page'));
 
