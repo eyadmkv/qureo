@@ -65,7 +65,10 @@ test('verify audits lessons from the real chapter response shape', async () => {
         return { course: { name: 'JavaScript' }, basic_section: { id: 5 } };
       }
       if (path === '/sections/5') {
-        return [{ id: 90001, seq: 1, name: 'مقدمة', question_count: 1 }];
+        return [
+          { id: 90001, seq: 1, name: 'مقدمة', question_count: 1 },
+          { id: 90002, seq: 2, name: 'فصل آخر', question_count: 2 }
+        ];
       }
       if (path === '/students/sections/5/chapters') {
         return [{
@@ -91,7 +94,7 @@ test('verify audits lessons from the real chapter response shape', async () => {
 
   const report = await verifyAccountCourses(client, {
     available_courses: [{ content_id: 'javascript_ar', name: 'JavaScript' }]
-  });
+  }, { chapterId: '90001' });
 
   assert.deepEqual(lectureRequests, ['/lectures/90001010']);
   assert.equal(report.totals.chapters, 1);
