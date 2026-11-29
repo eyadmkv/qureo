@@ -50,6 +50,145 @@ export function toCdpCookie(cookie) {
   return result;
 }
 
+
+export function buildRunCodeClickScript(prompt, talkId) {
+  const phrase = String(prompt || '').split(/[.!?؟]/u)[0].trim() || String(prompt || '').trim();
+  const script = String.raw`(() => {
+    const normalize = value => String(value || '')
+      .normalize('NFKC')
+      .replace(/[\\u200b-\\u200f\\u202a-\\u202e\\u2066-\\u2069\\ufeff]/gu, '')
+      .replace(/[ًٌٍَُِّْـ]/gu, '')
+      .replace(/\\s+/gu, '')
+      .toLocaleLowerCase('ar');
+    const needle = normalize(__PROMPT__);
+    const runLabels = [normalize('تشغيل الكود'), normalize('run code')];
+    const targetTalkId = __TALK_ID__;
+    const roots = [document];
+
+    for (let index = 0; index < roots.length && index < 40; index++) {
+      const root = roots[index];
+      for (const node of root.querySelectorAll('*')) {
+        if (node.shadowRoot) roots.push(node.shadowRoot);
+        if (node.tagName === 'IFRAME') {
+          try {
+            if (node.contentDocument) roots.push(node.contentDocument);
+          } catch {
+          }
+        }
+        if (roots.length >= 40) break;
+      }
+    }
+
+    const elements = [];
+    const seen = new Set();
+    for (const root of roots) {
+      for (const node of root.querySelectorAll('*')) {
+        if (!seen.has(node)) {
+          seen.add(node);
+          elements.push(node);
+        }
+      }
+    }
+
+    const nodeText = node => String(node.innerText || node.textContent || '').replace(/\\s+/gu, ' ').trim();
+    const visible = node => {
+      const rect = node.getBoundingClientRect?.();
+      const style = node.ownerDocument?.defaultView?.getComputedStyle(node);
+      return Boolean(rect && rect.width > 0 && rect.height > 0 &&
+        style?.display !== 'none' && style?.visibility !== 'hidden');
+    };
+    const labelOf = node => normalize([
+      node.innerText,
+      node.textContent,
+      node.getAttribute('aria-label'),
+      node.getAttribute('title'),
+      node.getAttribute('data-tooltip')
+    ].filter(Boolean).join(' '));
+    const runButtons = elements.filter(node => {
+      const label = labelOf(node);
+      return visible(node) && label.length <= 100 &&
+        runLabels.some(candidate => label.includes(candidate)) &&
+        (node.tagName === 'BUTTON' || node.getAttribute('role') === 'button' ||
+          node.hasAttribute('tabindex') || node.hasAttribute('onclick'));
+    });
+
+    const contains = (scope, node) => {
+      let current = node;
+      for (let depth = 0; current && depth < 32; depth++) {
+        if (current === scope) return true;
+        current = current.parentElement || current.getRootNode?.().host || null;
+      }
+      return false;
+    };
+
+    const talkIdFor = node => {
+      let current = node;
+      for (let depth = 0; current && depth < 16; depth++) {
+        for (const key of ['data-talk-id', 'data-talkid', 'data-talk_id', 'id']) {
+          if (String(current.getAttribute?.(key) || '') === targetTalkId) return targetTalkId;
+        }
+        current = current.parentElement || current.getRootNode?.().host || null;
+      }
+      return '';
+    };
+
+    const promptMatches = elements
+      .filter(node => {
+        const value = normalize(nodeText(node));
+        return needle && value.includes(needle) && value.length <= 1800;
+      })
+      .sort((a, b) => normalize(nodeText(a)).length - normalize(nodeText(b)).length);
+
+    let target = null;
+    let matchedPrompt = null;
+    for (const match of promptMatches) {
+      let scope = match;
+      for (let depth = 0; scope && depth < 16; depth++) {
+        const controls = runButtons.filter(button => contains(scope, button));
+        if (controls.length === 1) {
+          target = controls[0];
+          matchedPrompt = match;
+          break;
+        }
+        if (controls.length > 1) {
+          const scoped = controls.filter(button => talkIdFor(button) === targetTalkId);
+          if (scoped.length === 1) {
+            target = scoped[0];
+            matchedPrompt = match;
+          }
+          break;
+        }
+        scope = scope.parentElement || scope.getRootNode?.().host || null;
+      }
+      if (target) break;
+    }
+
+    if (!target) {
+      return {
+        ok: false,
+        reason: promptMatches.length
+          ? 'The target exercise was visible, but its Run code button was missing or ambiguous.'
+          : 'The target exercise prompt was not found in the lesson page.',
+        promptMatches: promptMatches.length,
+        runButtonCount: runButtons.length,
+        runButtonLabels: runButtons.slice(0, 8).map(nodeText)
+      };
+    }
+
+    target.scrollIntoView({ block: 'center', inline: 'center' });
+    target.click();
+    return {
+      ok: true,
+      talkId: targetTalkId,
+      buttonLabel: nodeText(target).slice(0, 80),
+      matchedPrompt: nodeText(matchedPrompt).slice(0, 180)
+    };
+  })()`;
+  return script
+    .replace('__PROMPT__', JSON.stringify(phrase))
+    .replace('__TALK_ID__', JSON.stringify(String(talkId || '')));
+}
+
 export function buildLectureCompletionScript(lessonId) {
   const id = encodeURIComponent(String(lessonId));
   return `(async () => {
@@ -593,6 +732,79 @@ export class QureoLectureBrowser {
       removePauseListener();
     }
   }
+
+  async runCodeExercise(lessonId, lectureUrl, { talkId, prompt } = {}) {
+    await this.start();
+
+    const parsed = new URL(lectureUrl);
+    if (parsed.origin !== COURSE_ORIGIN ||
+        !parsed.pathname.startsWith('/chapter/') ||
+        !parsed.pathname.endsWith('/lecture/' + String(lessonId))) {
+      throw new Error('Refusing to run code for an unexpected QUREO lesson URL.');
+    }
+    if (!String(talkId || '').trim() || !String(prompt || '').trim()) {
+      throw new Error('A QUREO talk ID and its exact prompt are required to locate the Run code control.');
+    }
+
+    this.inFlightApi.clear();
+    this.apiObservations.clear();
+    this.lastApiActivity = Date.now();
+
+    this.onProgress('  lesson ' + lessonId + ': opening the exact exercise in a hidden browser');
+    const loaded = this.cdp.waitForEvent('Page.loadEventFired', this.sessionId, 30000);
+    const navigation = await this.cdp.send('Page.navigate', { url: parsed.href }, this.sessionId);
+    if (navigation.errorText) throw new Error('QUREO lesson navigation failed: ' + navigation.errorText);
+    await loaded;
+
+    this.lastApiActivity = Date.now();
+    const pageIdle = await this.waitForApiIdle(900, 18000);
+    const page = await this.evaluate('({ href: location.href, readyState: document.readyState })');
+    if (!page?.href?.startsWith(COURSE_ORIGIN + '/chapter/')) {
+      throw new Error('The hidden browser was redirected away from QUREO. Run qureo login to refresh the session.');
+    }
+
+    const previousRequests = new Set(this.apiObservations.keys());
+    const click = await this.evaluate(buildRunCodeClickScript(prompt, talkId));
+    if (!click?.ok) {
+      throw new Error(
+        'Could not safely locate the Run code button for exercise ' + talkId + ': ' +
+        String(click?.reason || 'unknown page structure') +
+        ' (' + Number(click?.promptMatches || 0) + ' prompt match(es), ' +
+        Number(click?.runButtonCount || 0) + ' Run code control(s)).'
+      );
+    }
+
+    this.onProgress('  exercise ' + talkId + ': clicked ' + (click.buttonLabel || 'Run code') + ' in the matching lesson block');
+    const settled = await this.waitForApiIdle(900, 30000);
+    await sleep(900);
+
+    const writes = [...this.apiObservations.entries()]
+      .filter(([requestId, observation]) =>
+        !previousRequests.has(requestId) &&
+        observation.method !== 'GET' &&
+        observation.method !== 'HEAD'
+      )
+      .map(([, observation]) => ({
+        method: observation.method,
+        path: observation.path,
+        status: observation.status,
+        finished: observation.finished
+      }));
+    const successfulWrites = writes.filter(item =>
+      Number.isInteger(item.status) && item.status >= 200 && item.status < 300
+    );
+
+    return {
+      clicked: true,
+      buttonLabel: click.buttonLabel,
+      matchedPrompt: click.matchedPrompt,
+      pageIdle,
+      settled,
+      writes,
+      successfulWrites
+    };
+  }
+
   async completeLecture(lessonId, lectureUrl) {
     await this.start();
 
