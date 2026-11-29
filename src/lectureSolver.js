@@ -13,7 +13,14 @@ function firstText(values) {
 }
 
 function talkType(talk) {
-  return String(talk?.type ?? talk?.kind ?? talk?.body?.type ?? '')
+  return String(
+    talk?.type ??
+    talk?.kind ??
+    talk?.body?.type ??
+    talk?.body?.question?.type ??
+    talk?.question?.type ??
+    ''
+  )
     .trim()
     .toLowerCase()
     .replace(/[\s-]+/gu, '_');
@@ -21,6 +28,29 @@ function talkType(talk) {
 
 function talkBody(talk) {
   return talk?.body && typeof talk.body === 'object' ? talk.body : {};
+}
+
+function talkChoices(talk) {
+  const body = talkBody(talk);
+  const questions = [body.question, talk?.question].filter(row =>
+    row && typeof row === 'object'
+  );
+  const choiceQuestions = [
+    body.choice_question,
+    talk?.choice_question,
+    ...questions.map(question => question.choice_question)
+  ].filter(row => row && typeof row === 'object');
+  const candidates = [
+    body.choices,
+    talk?.choices,
+    ...questions.flatMap(question => [question.choices, question.options]),
+    body.options,
+    talk?.options,
+    ...choiceQuestions.flatMap(question => [question.choices, question.options])
+  ];
+  return candidates.find(rows => Array.isArray(rows) && rows.length) ??
+    candidates.find(Array.isArray) ??
+    [];
 }
 
 function talkQuestion(talk) {
@@ -97,13 +127,16 @@ function choiceLabel(choice) {
     choice?.name,
     choice?.value,
     choice?.choice?.text,
-    choice?.choice?.content
+    choice?.choice?.content,
+    choice?.option?.text,
+    choice?.option?.content
   ]);
 }
 
 function choiceValue(choice) {
   const value = choice?.value ?? choice?.id ?? choice?.choice_id ?? choice?.option_id ??
-    choice?.choice?.value ?? choice?.choice?.id;
+    choice?.choice?.value ?? choice?.choice?.id ??
+    choice?.option?.value ?? choice?.option?.id;
   return value === undefined || value === null ? null : String(value);
 }
 
@@ -164,10 +197,7 @@ function talkArchiveChoiceAnswer(talk, talkAnswer) {
   const type = talkType(talk);
   if (type === 'choice_survey' || type === 'survey') return null;
 
-  const body = talkBody(talk);
-  const choices = Array.isArray(body.choices)
-    ? body.choices
-    : Array.isArray(talk?.choices) ? talk.choices : [];
+  const choices = talkChoices(talk);
   if (!choices.length) {
     return {
       required: true,
@@ -300,9 +330,7 @@ function explicitPuzzleAnswer(talk) {
 export function buildPythonTalkAnswer(talk, guideAnswers = [], talkAnswer = null) {
   const type = talkType(talk);
   const body = talkBody(talk);
-  const choices = Array.isArray(body.choices)
-    ? body.choices
-    : Array.isArray(talk?.choices) ? talk.choices : [];
+  const choices = talkChoices(talk);
   const placeholders = placeholdersForTalk(talk);
   const hasCodes = Array.isArray(body.codes) && body.codes.length > 0;
   const lang = codeLanguage(talk);
