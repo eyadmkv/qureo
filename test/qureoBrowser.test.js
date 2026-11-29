@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { QureoHttpClient } from '../src/http.js';
 import assert from 'node:assert/strict';
 import { buildLectureCompletionScript, buildRunCodeClickScript, isCodeEditorDescriptor, isQureoIframeTarget, toCdpCookie, waitForApiIdle } from '../src/qureoBrowser.js';
 
@@ -21,6 +22,20 @@ test('maps host-only session cookies to an exact HTTPS URL', () => {
     httpOnly: false,
     url: 'https://me-tp.qureo.education/'
   });
+});
+
+test('preserves SameSite=None when importing QUREO cookies', async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response('ok', {
+    headers: { 'set-cookie': 'session=abc; Path=/; Secure; HttpOnly; SameSite=None' }
+  });
+  try {
+    const client = new QureoHttpClient();
+    await client.request('https://me-tp.qureo.education/', { method: 'GET' });
+    assert.equal(client.jar.cookies[0]?.sameSite, 'None');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
 
 test('maps domain cookies and converts expiry to CDP seconds', () => {
