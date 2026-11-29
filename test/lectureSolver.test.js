@@ -151,7 +151,7 @@ test('builds partial Python answers from each QUREO placeholder model answer', (
   });
 });
 
-test('uses a unique explicitly correct choice and never auto-selects surveys', () => {
+test('uses a unique explicitly correct choice and selects the first option for surveys', () => {
   const choice = buildPythonTalkAnswer({
     id: '3',
     type: 'choice_question',
@@ -173,13 +173,15 @@ test('uses a unique explicitly correct choice and never auto-selects surveys', (
       choices: [{ value: 'yes', correct: true }, { value: 'no' }]
     }
   });
-  assert.equal(survey.required, true);
-  assert.equal(survey.payload, undefined);
-  assert.match(survey.reason, /learner-selected/u);
+  assert.equal(survey.ungraded, true);
+  assert.equal(survey.source, 'QUREO ungraded survey (first available option)');
+  assert.deepEqual(survey.payload, {
+    value: { choice_question: { value: 'yes' } }
+  });
 });
 
-test('uses the published answer for the exact known lesson survey only', () => {
-  const knownSurvey = {
+test('selects the first available option for any survey and requires a usable choice value', () => {
+  const survey = {
     id: '51100106016',
     type: 'choice_survey',
     body: {
@@ -190,35 +192,30 @@ test('uses the published answer for the exact known lesson survey only', () => {
       ]
     }
   };
-  const result = buildPythonTalkAnswer(knownSurvey);
+  const result = buildPythonTalkAnswer(survey);
 
-  assert.equal(result.source, 'Python lesson guide (exact survey ID and option label)');
+  assert.equal(result.ungraded, true);
   assert.deepEqual(result.payload, {
-    value: { choice_question: { value: 'ممتاز' } }
+    value: { choice_question: { value: 'جيد' } }
   });
 
   const unrelatedSurvey = buildPythonTalkAnswer({
-    ...knownSurvey,
-    id: '51100106017'
+    ...survey,
+    id: '51100201012'
   });
-  assert.equal(unrelatedSurvey.payload, undefined);
-  assert.match(unrelatedSurvey.reason, /learner-selected/u);
+  assert.deepEqual(unrelatedSurvey.payload, {
+    value: { choice_question: { value: 'جيد' } }
+  });
 
-  const ambiguousSurvey = buildPythonTalkAnswer({
-    ...knownSurvey,
-    body: {
-      ...knownSurvey.body,
-      choices: [
-        { id: 603, value: 'ممتاز', text: 'ممتاز' },
-        { id: 604, value: 'ممتاز', text: 'ممتاز' }
-      ]
-    }
+  const noUsableOption = buildPythonTalkAnswer({
+    ...survey,
+    body: { choices: [{ text: 'No value' }] }
   });
-  assert.equal(ambiguousSurvey.payload, undefined);
-  assert.match(ambiguousSurvey.reason, /exactly one live QUREO option/u);
+  assert.equal(noUsableOption.payload, undefined);
+  assert.match(noUsableOption.reason, /usable choice value/u);
 });
 
-test('submits the exact guide-backed response for the known lesson survey and continues', async () => {
+test('submits the first available survey response and continues', async () => {
   const survey = {
     id: '51100106016',
     type: 'choice_survey',
@@ -248,7 +245,7 @@ test('submits the exact guide-backed response for the known lesson survey and co
   });
   assert.deepEqual(
     calls.find(call => call.path.endsWith('/lecture-talks/51100106016')).body,
-    { value: { choice_question: { value: 'ممتاز' } } }
+    { value: { choice_question: { value: 'جيد' } } }
   );
   assert.equal(calls.some(call => call.path.endsWith('/lecture-talks/95')), true);
   assert.equal(calls.at(-1).path, '/api/study/students/lectures/' + lectureId + '/complete');
