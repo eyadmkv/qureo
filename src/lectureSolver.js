@@ -1,0 +1,553 @@
+import { API_BASE, COURSE_ORIGIN } from './http.js';
+import { normalizeText } from './db.js';
+import { searchPythonAnswers } from './pythonAnswerGuide.js';
+
+function text(value) {
+  if (typeof value === 'string') return value.trim();
+  if (typeof value === 'number') return String(value);
+  return '';
+}
+
+function firstText(values) {
+  return values.map(text).find(Boolean) || '';
+}
+
+function talkType(talk) {
+  return String(talk?.type ?? talk?.kind ?? talk?.body?.type ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/gu, '_');
+}
+
+function talkBody(talk) {
+  return talk?.body && typeof talk.body === 'object' ? talk.body : {};
+}
+
+function talkQuestion(talk) {
+  const body = talkBody(talk);
+  const question = body.question || talk?.question || {};
+  return firstText([
+    question.text,
+    question.content,
+    question.prompt,
+    question.question_text,
+    body.prompt,
+    body.question_text,
+    talk?.question_text,
+    talk?.prompt,
+    question.description,
+    body.description
+  ]).replace(/\s+/gu, ' ').trim();
+}
+
+function guideAnswerForTalk(talk, guideAnswers) {
+  const query = talkQuestion(talk);
+  const terms = normalizeText(query).split(/\s+/u).filter(term => term.length > 1);
+  if (terms.length < 3 || !Array.isArray(guideAnswers) || !guideAnswers.length) return null;
+
+  const candidates = searchPythonAnswers(guideAnswers, query, 10);
+  if (!candidates.length) return null;
+
+  const ranked = candidates.map(candidate => {
+    const candidateQuestion = normalizeText(candidate.question || '');
+    const matched = terms.filter(term => candidateQuestion.includes(term)).length;
+    return { ...candidate, questionCoverage: matched / terms.length };
+  }).sort((a, b) =>
+    b.questionCoverage - a.questionCoverage ||
+    b.score - a.score
+  );
+
+  const best = ranked[0];
+  if (!best || best.questionCoverage < 0.72 || best.score < terms.length * 2) return null;
+
+  const competing = ranked.find(candidate =>
+    normalizeText(candidate.answer || '') !== normalizeText(best.answer || '') &&
+    candidate.questionCoverage >= best.questionCoverage - 0.08 &&
+    candidate.score >= best.score - 2
+  );
+  if (competing) return null;
+
+  return best;
+}
+
+function compact(value) {
+  return normalizeText(value).replace(/\s+/gu, '');
+}
+
+function choiceLabel(choice) {
+  return firstText([
+    choice?.text,
+    choice?.content,
+    choice?.label,
+    choice?.name,
+    choice?.value,
+    choice?.choice?.text,
+    choice?.choice?.content
+  ]);
+}
+
+function choiceValue(choice) {
+  const value = choice?.value ?? choice?.id ?? choice?.choice_id ?? choice?.option_id ??
+    choice?.choice?.value ?? choice?.choice?.id;
+  return value === undefined || value === null ? null : String(value);
+}
+
+function explicitCorrectChoices(choices) {
+  return choices.filter(choice =>
+    choice?.correct === true ||
+    choice?.is_correct === true ||
+    choice?.answer_correct === true ||
+    choice?.choice?.correct === true
+  );
+}
+
+function extractGuideCode(answer) {
+  const source = text(answer).replace(/\r/gu, '');
+  const fenced = source.match(/^\s*\x60\x60\x60(?:python|py)?\s*([\s\S]*?)\s*\x60\x60\x60\s*$/iu);
+  if (fenced) return fenced[1].trim();
+  return source
+    .replace(/^\s*(?:الإجابة|الاجابة|answer)\s*[:：]\s*/iu, '')
+    .trim();
+}
+
+function codeLanguage(talk) {
+  const body = talkBody(talk);
+  const rows = Array.isArray(body.codes) ? body.codes : [];
+  return firstText([
+    ...rows.map(row => row?.lang ?? row?.language),
+    body.lang,
+    body.language,
+    'python'
+  ]).toLowerCase();
+}
+
+function modelCode(talk) {
+  const body = talkBody(talk);
+  const codes = Array.isArray(body.codes) ? body.codes : [];
+  return firstText([
+    ...codes.filter(row => row?.editable === true).map(row => row?.model_answer),
+    ...codes.map(row => row?.model_answer),
+    body.model_answer,
+    body.answer_code,
+    talk?.model_answer
+  ]);
+}
+
+function placeholdersForTalk(talk) {
+  const body = talkBody(talk);
+  const codes = Array.isArray(body.codes) ? body.codes : [];
+  const codeRow = codes.find(row => Array.isArray(row?.placeholders) && row.placeholders.length);
+  if (codeRow) return codeRow.placeholders;
+  return Array.isArray(body.placeholders) ? body.placeholders : [];
+}
+
+function answerFromGuide(talk, guideAnswers) {
+  const match = guideAnswerForTalk(talk, guideAnswers);
+  return match ? { answer: extractGuideCode(match.answer), match } : null;
+}
+
+function explicitPuzzleAnswer(talk) {
+  const body = talkBody(talk);
+  const value = body.model_answer ?? body.answer ?? talk?.model_answer;
+  if (typeof value === 'string' || typeof value === 'number') return String(value);
+  return '';
+}
+
+export function buildPythonTalkAnswer(talk, guideAnswers = []) {
+  const type = talkType(talk);
+  const body = talkBody(talk);
+  const choices = Array.isArray(body.choices)
+    ? body.choices
+    : Array.isArray(talk?.choices) ? talk.choices : [];
+  const placeholders = placeholdersForTalk(talk);
+  const hasCodes = Array.isArray(body.codes) && body.codes.length > 0;
+  const lang = codeLanguage(talk);
+
+  if (type === 'choice_survey' || type === 'survey') {
+    return {
+      required: true,
+      reason: 'This survey requires a learner-selected response.'
+    };
+  }
+
+  if (type === 'choice_question' || type === 'choice' || (choices.length && !hasCodes)) {
+    const correct = explicitCorrectChoices(choices);
+    if (correct.length === 1) {
+      const value = choiceValue(correct[0]);
+      if (value !== null) {
+        return {
+          required: true,
+          source: 'QUREO model flag',
+          payload: { value: { choice_question: { value } } }
+        };
+      }
+    }
+
+    const guide = guideAnswerForTalk(talk, guideAnswers);
+    if (guide) {
+      const expected = compact(guide.answer);
+      const matches = choices.filter(choice => {
+        const label = compact(choiceLabel(choice));
+        return label && expected && (label === expected || label.includes(expected) || expected.includes(label));
+      });
+      if (matches.length === 1 && choiceValue(matches[0]) !== null) {
+        return {
+          required: true,
+          source: 'python answer guide',
+          payload: { value: { choice_question: { value: choiceValue(matches[0]) } } }
+        };
+      }
+    }
+
+    return {
+      required: true,
+      reason: 'No verified correct choice was exposed and the Python guide did not identify one unambiguous option.'
+    };
+  }
+
+  if (type === 'puzzle') {
+    const answer = explicitPuzzleAnswer(talk) || answerFromGuide(talk, guideAnswers)?.answer || '';
+    if (!answer) {
+      return {
+        required: true,
+        reason: 'QUREO did not expose a puzzle model answer and the guide did not produce a confident match.'
+      };
+    }
+    return {
+      required: true,
+      source: explicitPuzzleAnswer(talk) ? 'QUREO model answer' : 'python answer guide',
+      payload: { value: { puzzle: { answer } } }
+    };
+  }
+
+  if (type === 'try_partial' || placeholders.length) {
+    if (!placeholders.length) {
+      return { required: true, reason: 'The partial-code task did not expose its placeholder list.' };
+    }
+    const answers = placeholders.map(placeholder => ({
+      name: text(placeholder?.name),
+      code: firstText([placeholder?.model_answer, placeholder?.alternative_code])
+    }));
+    if (answers.some(answer => !answer.name || !answer.code)) {
+      return {
+        required: true,
+        reason: 'At least one code placeholder has no model answer or accepted alternative.'
+      };
+    }
+    return {
+      required: true,
+      source: 'QUREO placeholder model answers',
+      payload: { value: { try_partial: { lang, answers } } }
+    };
+  }
+
+  if (['try', 'try_large', 'description', 'code', 'code_editor'].includes(type) || hasCodes) {
+    const explicit = modelCode(talk);
+    const guide = explicit ? null : answerFromGuide(talk, guideAnswers);
+    const answer = explicit || guide?.answer || '';
+    if (!answer) {
+      return {
+        required: true,
+        reason: 'No QUREO model code was exposed and the Python guide could not confidently match this prompt.'
+      };
+    }
+    return {
+      required: true,
+      source: explicit ? 'QUREO model answer' : 'python answer guide',
+      payload: { value: { try: { lang, answer } } }
+    };
+  }
+
+  if (type === 'teacher' || type === 'text' || type === 'message' ||
+      type === 'title' || type === 'summary' || type === 'video' ||
+      type === 'image' || type === 'serif' || type === 'explanation' ||
+      type === 'header' || type === 'divider' || type === 'content') {
+    return { required: false };
+  }
+
+  if (choices.length || hasCodes || body.question || body.prompt) {
+    return {
+      required: true,
+      reason: 'The talk contains interactive content with an unsupported QUREO talk type: ' + (type || '(missing type)') + '.'
+    };
+  }
+
+  return { required: false };
+}
+
+function lectureTalkRows(payload) {
+  const candidates = [
+    payload?.talks,
+    payload?.lecture?.talks,
+    payload?.data?.talks,
+    payload?.data?.lecture?.talks
+  ];
+  return candidates.find(Array.isArray) || null;
+}
+
+function studentTalkRows(payload) {
+  const candidates = [
+    payload?.talks,
+    payload?.lecture?.talks,
+    payload?.data?.talks,
+    payload?.data?.lecture?.talks
+  ];
+  const rows = candidates.find(Array.isArray);
+  if (rows) return rows;
+  for (const source of [payload?.talks, payload?.data?.talks]) {
+    if (source && typeof source === 'object' && !Array.isArray(source)) {
+      return Object.entries(source).map(([id, value]) => ({
+        talk_id: id,
+        value: value?.value ?? value
+      }));
+    }
+  }
+  return [];
+}
+
+function studentTalkRow(payload, id) {
+  return studentTalkRows(payload).find(row =>
+    String(row?.talk_id ?? row?.lecture_talk_id ?? row?.id ?? '') === String(id)
+  ) || null;
+}
+
+function savedValue(row) {
+  if (!row) return null;
+  return row.value ?? row.answer ?? row.response ?? null;
+}
+
+function containsExpected(actual, expected) {
+  if (expected === null || expected === undefined) return actual === expected;
+  if (typeof expected !== 'object') return String(actual) === String(expected);
+  if (!actual || typeof actual !== 'object') return false;
+  if (Array.isArray(expected)) {
+    return Array.isArray(actual) && expected.length === actual.length &&
+      expected.every((value, index) => containsExpected(actual[index], value));
+  }
+  return Object.entries(expected).every(([key, value]) =>
+    Object.hasOwn(actual, key) && containsExpected(actual[key], value)
+  );
+}
+
+function explicitCorrectState(value) {
+  if (!value || typeof value !== 'object') return null;
+  if (Array.isArray(value)) {
+    const states = value.map(explicitCorrectState).filter(state => state !== null);
+    if (states.includes(false)) return false;
+    if (states.includes(true)) return true;
+    return null;
+  }
+  if (value.correct === false || value.is_correct === false) return false;
+  if (value.correct === true || value.is_correct === true) return true;
+  for (const child of Object.values(value)) {
+    const state = explicitCorrectState(child);
+    if (state !== null) return state;
+  }
+  return null;
+}
+
+function taskTitle(talk, id) {
+  const body = talkBody(talk);
+  return firstText([
+    body.question?.text,
+    body.question?.content,
+    body.prompt,
+    talk?.title,
+    talk?.name,
+    id
+  ]).replace(/\s+/gu, ' ').slice(0, 120);
+}
+
+function parseResponseBody(raw) {
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return { message: String(raw).slice(0, 300) };
+  }
+}
+
+async function requestLectureApi(client, pathname, { method = 'GET', body, referer } = {}) {
+  const headers = { Accept: 'application/json, text/plain, */*' };
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (referer) headers.Referer = referer;
+
+  const response = await client.request(API_BASE + pathname, {
+    method,
+    headers,
+    ...(body === undefined ? {} : { body: JSON.stringify(body) })
+  });
+  const payload = parseResponseBody(await response.text().catch(() => ''));
+  if (!response.ok) {
+    const error = new Error('QUREO rejected ' + method + ' ' + pathname + ' (HTTP ' + response.status + ').');
+    error.status = response.status;
+    error.payload = payload;
+    error.code = response.status === 401 ? 'AUTH_EXPIRED' :
+      response.status === 403 ? 'FORBIDDEN' : 'HTTP_ERROR';
+    throw error;
+  }
+  return payload;
+}
+
+function talkIdOf(talk) {
+  const value = talk?.id ?? talk?.talk_id ?? talk?.lecture_talk_id;
+  return value === undefined || value === null ? '' : String(value);
+}
+
+function answerPayloadMatches(row, payload) {
+  const current = savedValue(row);
+  const expected = payload?.value;
+  if (current === null || expected === undefined) return false;
+  return containsExpected(current, expected);
+}
+
+export async function solvePythonLecture(client, chapterId, lesson, {
+  guideAnswers = [],
+  dryRun = false,
+  onProgress = () => {}
+} = {}) {
+  const lessonId = String(lesson?.id ?? lesson?.lecture_id ?? '');
+  if (!lessonId) throw new Error('Cannot solve a Python lesson without a lesson ID.');
+
+  const lessonPath = '/lectures/' + encodeURIComponent(lessonId);
+  const studentPath = '/students/lectures/' + encodeURIComponent(lessonId);
+  const completePath = studentPath + '/complete';
+  const referer = COURSE_ORIGIN + '/chapter/' + encodeURIComponent(chapterId) +
+    '/lecture/' + encodeURIComponent(lessonId);
+
+  onProgress('  lesson ' + lessonId + ': loading ordered Python exercises' +
+    (dryRun ? ' (dry-run)' : ''));
+
+  if (!dryRun) {
+    try {
+      await requestLectureApi(client, studentPath, {
+        method: 'PUT',
+        body: {},
+        referer
+      });
+    } catch (error) {
+      if (error.status !== 400 && error.status !== 409) throw error;
+    }
+  }
+
+  const lecturePayload = await requestLectureApi(client, lessonPath, { referer });
+  const lecture = lecturePayload?.lecture ?? lecturePayload?.data?.lecture ?? lecturePayload;
+  if (String(lecture?.id ?? lecture?.lecture_id ?? '') !== lessonId) {
+    throw new Error('QUREO did not return the expected lecture content for lesson ' + lessonId + '.');
+  }
+
+  const talks = lectureTalkRows(lecturePayload);
+  if (!talks) {
+    throw new Error('QUREO did not expose the ordered talks array for lesson ' + lessonId + '.');
+  }
+
+  let studentPayload = await requestLectureApi(client, studentPath, { referer });
+  let solved = 0;
+  let readyToSubmit = 0;
+  let alreadyAnswered = 0;
+  let required = 0;
+
+  for (const [index, talk] of talks.entries()) {
+    const id = talkIdOf(talk);
+    if (!id) {
+      const result = buildPythonTalkAnswer(talk, guideAnswers);
+      if (result.required) {
+        throw new Error('Lesson ' + lessonId + ' contains an interactive talk without an ID at position ' + (index + 1) + '.');
+      }
+      continue;
+    }
+
+    const result = buildPythonTalkAnswer(talk, guideAnswers);
+    if (!result.required) continue;
+    required++;
+
+    const title = taskTitle(talk, id);
+    if (!result.payload) {
+      const message = 'Lesson ' + lessonId + ', exercise ' + id + ' (' + title + '): ' +
+        (result.reason || 'No reliable answer is available.');
+      if (dryRun) {
+        onProgress('    [needs input] ' + message);
+        break;
+      }
+      throw new Error(message + ' Lesson stopped here; later exercises were left untouched.');
+    }
+
+    const currentRow = studentTalkRow(studentPayload, id);
+    const currentState = explicitCorrectState(currentRow);
+    if (currentState === false) {
+      if (!dryRun) {
+        onProgress('    exercise ' + id + ': saved attempt is marked incorrect; replacing it with the matched answer');
+      }
+    } else if (currentState === true || answerPayloadMatches(currentRow, result.payload)) {
+      alreadyAnswered++;
+      onProgress('    exercise ' + id + ': already accepted');
+      continue;
+    }
+
+    const answerPreview = result.payload.value.try?.answer ??
+      result.payload.value.try_partial?.answers?.map(answer => answer.code).join(' | ') ??
+      result.payload.value.choice_question?.value ??
+      result.payload.value.puzzle?.answer ??
+      '';
+    if (dryRun) {
+      readyToSubmit++;
+      onProgress('    [dry-run] exercise ' + id + ': ' + result.source + ' | ' + String(answerPreview).slice(0, 100));
+      continue;
+    }
+
+    let submitError = null;
+    let submitPayload = null;
+    try {
+      submitPayload = await requestLectureApi(client, '/students/lecture-talks/' + encodeURIComponent(id), {
+        method: 'PUT',
+        body: result.payload,
+        referer
+      });
+    } catch (error) {
+      submitError = error;
+    }
+
+    const responseCorrect = explicitCorrectState(submitPayload);
+    if (responseCorrect === false) {
+      throw new Error('QUREO rejected exercise ' + id + ' in lesson ' + lessonId + '. The next exercise was not attempted.');
+    }
+
+    studentPayload = await requestLectureApi(client, studentPath, { referer });
+    const refreshedRow = studentTalkRow(studentPayload, id);
+    const refreshedState = explicitCorrectState(refreshedRow);
+    if (refreshedState === false) {
+      throw new Error('QUREO saved exercise ' + id + ' as incorrect. The next exercise was not attempted.');
+    }
+
+    const persisted = answerPayloadMatches(refreshedRow, result.payload);
+    if (responseCorrect !== true && refreshedState !== true && !persisted) {
+      const detail = submitError ? ' Submission error: ' + submitError.message : '';
+      throw new Error(
+        'Could not confirm QUREO accepted exercise ' + id + ' in lesson ' + lessonId + '.' +
+        detail + ' The next exercise was not attempted.'
+      );
+    }
+
+    solved++;
+    onProgress('    exercise ' + id + ': accepted (' + result.source + ')');
+  }
+
+  if (dryRun) {
+    onProgress('  [dry-run] lesson ' + lessonId + ': ' + required + ' exercise(s) inspected, ' +
+      readyToSubmit + ' ready to submit, ' + alreadyAnswered + ' already accepted. No changes made.');
+    return { dryRun: true, required, solved: readyToSubmit, alreadyAnswered, completed: false };
+  }
+
+  try {
+    await requestLectureApi(client, completePath, {
+      method: 'PUT',
+      body: {},
+      referer
+    });
+  } catch (error) {
+    if (error.status !== 400 && error.status !== 409) throw error;
+  }
+
+  onProgress('  lesson ' + lessonId + ': all ' + required + ' interactive exercise(s) accepted; lesson completed');
+  return { dryRun: false, required, solved, alreadyAnswered, completed: true };
+}

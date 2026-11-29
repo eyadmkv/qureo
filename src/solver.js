@@ -6,6 +6,7 @@ import { planChapterSelection } from './solveSelection.js';
 import { matchPythonAssessmentAnswers } from './pythonAutoAnswers.js';
 import { listRetrievedAssessmentAnswers, saveRetrievedAnswer } from './db.js';
 import { QureoLectureBrowser } from './qureoBrowser.js';
+import { solvePythonLecture } from './lectureSolver.js';
 import { loadCommunityAnswers, mergeCommunityAnswers } from './communityAnswers.js';
 
 const ANSWER_ROOT = path.join(DATA_DIR, 'answers');
@@ -329,9 +330,19 @@ function writeSolveCheckpoint(value) {
   fs.renameSync(temporaryPath, CHECKPOINT_PATH);
 }
 
-export async function markLectureCompleted(client, chapterId, lesson, dryRun, onProgress, lectureBrowser) {
+export async function markLectureCompleted(client, chapterId, lesson, dryRun, onProgress, lectureBrowser, {
+  courseId = null,
+  pythonGuideAnswers = []
+} = {}) {
   const lessonId = lesson?.id ?? lesson?.lecture_id;
   if (lessonId === undefined || lessonId === null) return;
+  if (courseId === 'python_short_ar') {
+    return solvePythonLecture(client, chapterId, lesson, {
+      guideAnswers: pythonGuideAnswers,
+      dryRun,
+      onProgress
+    });
+  }
 
   const startEndpoint = '/students/lectures/' + encodeURIComponent(lessonId);
   const endpoint = startEndpoint + '/complete';
@@ -428,6 +439,8 @@ export async function solveChapter(client, chapter, chapterMeta, questions, answ
   questionDelayMs = 0,
   lessonsAlreadyCompleted = false,
   lectureBrowser,
+  courseId = 'javascript_ar',
+  pythonGuideAnswers = [],
   persistRetrievedAnswer = saveRetrievedAnswer
 }) {
   const chapterId = String(chapter.id);
@@ -449,22 +462,21 @@ export async function solveChapter(client, chapter, chapterMeta, questions, answ
   let prepared = prepareQuestions();
   const missing = prepared.filter(row => !row.answer);
   const bootstrapCount = prepared.filter(row => row.bootstrap).length;
-  if (missing.length) {
-    const details = missing.map(({ item, question }) => {
-      const id = String(question?.id ?? 'unknown');
-      const saved = answers[id];
-      const type = normalizedQuestionType(question, item) || 'unspecified';
-      const options = questionChoiceOptions(item, question);
-      const optionIds = options.map(choiceOptionId).filter(Boolean);
-      const stored = saved
-        ? `stored=${saved.type}${saved.type === 'choice' ? `(${saved.choice_id})` : ''}`
-        : 'no stored answer';
-      const optionsText = optionIds.length ? ` live-option-ids=${optionIds.join('/')}` : '';
-      return `${id} [${stored}, live-type=${type}${optionsText}]`;
-    });
-    throw new Error(
-      `No verified local solution for question(s): ${details.join('; ')}. No answers were submitted and the chapter was left untouched.`
-    );
+  const missingDetails = missing.map(({ item, question }) => {
+    const id = String(question?.id ?? 'unknown');
+    const saved = answers[id];
+    const type = normalizedQuestionType(question, item) || 'unspecified';
+    const options = questionChoiceOptions(item, question);
+    const optionIds = options.map(choiceOptionId).filter(Boolean);
+    const stored = saved
+      ? `stored=${saved.type}${saved.type === 'choice' ? `(${saved.choice_id})` : ''}`
+      : 'no stored answer';
+    const optionsText = optionIds.length ? ` live-option-ids=${optionIds.join('/')}` : '';
+    return `${id} [${stored}, live-type=${type}${optionsText}]`;
+  });
+  const missingMessage = `No verified local solution for question(s): ${missingDetails.join('; ')}. No assessment answers were submitted.`;
+  if (missing.length && courseId !== 'python_short_ar') {
+    throw new Error(missingMessage + ' The chapter was left untouched.');
   }
 
   const lectures = asArray(chapterMeta?.lectures || chapterMeta?.chapter?.lectures || chapterMeta?.data?.lectures);
@@ -484,6 +496,18 @@ export async function solveChapter(client, chapter, chapterMeta, questions, answ
   });
 
   if (dryRun) {
+    if (courseId === 'python_short_ar' && !lessonsAlreadyCompleted) {
+      for (const lesson of lectures) {
+        await markLectureCompleted(client, chapterId, lesson, true, onProgress, lectureBrowser, {
+          courseId,
+          pythonGuideAnswers
+        });
+      }
+    }
+    if (missing.length) {
+      onProgress('  [dry-run] assessment preview skipped: ' + missingMessage);
+      return { submitted: 0, correct: 0, total: prepared.length, attempts: 0, dryRun: true, missingQuestions: missing.length };
+    }
     for (const row of prepared) {
       const answerPreview = row.answer.type === 'choice'
         ? `choice ${row.answer.choice_id}`
@@ -497,10 +521,15 @@ export async function solveChapter(client, chapter, chapterMeta, questions, answ
     for (const lesson of lectures) {
       const lessonId = String(lesson?.id ?? lesson?.lecture_id ?? '');
       onCheckpoint({ stage: 'lesson-start', lesson_id: lessonId, question_id: null, question_index: null });
-      await markLectureCompleted(client, chapterId, lesson, false, onProgress, lectureBrowser);
+      await markLectureCompleted(client, chapterId, lesson, false, onProgress, lectureBrowser, {
+        courseId,
+        pythonGuideAnswers
+      });
       onCheckpoint({ stage: 'lesson-completed', lesson_id: lessonId });
     }
   }
+
+  if (missing.length) throw new Error(missingMessage + ' All lessons were processed before the assessment was left untouched.');
 
   const testType = chapter.test_type || chapterMeta?.test_type || chapterMeta?.chapter?.test_type || 'review';
   const endpointKind = testType === 'review' ? 'review-questions' : 'test-questions';
@@ -700,23 +729,34 @@ export async function solveCourse(client, {
   }
 
   let pythonGuide = null;
-  if (autoAnswers) {
+  if (courseId === 'python_short_ar') {
     const { loadSavedPythonAnswerGuide, syncPythonAnswerGuide } = await import('./pythonAnswerGuide.js');
-    pythonGuide = loadSavedPythonAnswerGuide();
-    if (!pythonGuide) {
-      onProgress('No cached Python guide found. Downloading all public Python answers first...');
-      const synced = await syncPythonAnswerGuide({
-        onProgress: progress => {
-          if (progress.message) onProgress(progress.message);
-        }
-      });
-      onProgress(`Downloaded ${synced.answers_extracted} answers across ${synced.levels_fetched} levels and ${synced.lessons_fetched} lessons.`);
+    try {
       pythonGuide = loadSavedPythonAnswerGuide();
-    } else {
-      onProgress(`Using cached Python guide: ${pythonGuide.answers.length} answers across ${pythonGuide.coverage?.levels_fetched ?? '?'} levels.`);
+    } catch (error) {
+      onProgress(`Cached Python answer guide is unavailable (${error.message}). Trying to refresh it...`);
     }
+
+    if (!pythonGuide) {
+      onProgress('No usable cached Python lesson guide found. Downloading the public Python exercise answers...');
+      try {
+        const synced = await syncPythonAnswerGuide({
+          onProgress: progress => {
+            if (progress.message) onProgress(progress.message);
+          }
+        });
+        onProgress(`Downloaded ${synced.answers_extracted} answers across ${synced.levels_fetched} levels and ${synced.lessons_fetched} lessons.`);
+        pythonGuide = loadSavedPythonAnswerGuide();
+      } catch (error) {
+        onProgress(`Public Python guide unavailable (${error.message}). Continuing with QUREO model answers; exercises without a confident solution will stop safely.`);
+      }
+    }
+
     if (!pythonGuide?.answers?.length) {
-      throw new Error('The public Python guide is empty. Run qureo answers sync-python and check its output.');
+      pythonGuide = { answers: [] };
+      onProgress('No public Python guide answers are available. QUREO-provided model answers will still be used.');
+    } else {
+      onProgress(`Using cached Python lesson guide: ${pythonGuide.answers.length} answers across ${pythonGuide.coverage?.levels_fetched ?? '?'} levels.`);
     }
   }
 
@@ -857,7 +897,22 @@ export async function solveCourse(client, {
         if (error.code !== 'PRECONDITION_NOT_FULFILLED') throw error;
 
         const coverage = getChapterAnswerCoverage(chapterMeta, chapterId, answers);
-        if ((!coverage.complete && !autoAnswers) || dryRun) {
+        const lectures = asArray(chapterMeta?.lectures || chapterMeta?.chapter?.lectures || chapterMeta?.data?.lectures);
+        if (dryRun && courseId === 'python_short_ar') {
+          if (!lectures.length) {
+            throw new Error('Chapter ' + chapterSequence + ' is locked and QUREO did not return its lesson list.');
+          }
+          onProgress('Assessment is locked. Previewing ordered Python lesson tasks without submitting anything.');
+          for (const lesson of lectures) {
+            await markLectureCompleted(client, chapterId, lesson, true, onProgress, lectureBrowser, {
+              courseId,
+              pythonGuideAnswers: pythonGuide?.answers || []
+            });
+          }
+          checkpoint({ stage: 'lesson-previewed', lesson_id: null });
+          continue;
+        }
+        if (((!coverage.complete && !autoAnswers) && courseId !== 'python_short_ar') || dryRun) {
           const expected = coverage.expectedQuestions ?? 'unknown';
           throw new Error(
             `Chapter ${chapterSequence} assessment is locked until its lessons are completed. ` +
@@ -867,8 +922,6 @@ export async function solveCourse(client, {
               : 'The solver left all lessons and assessment progress unchanged. Add verified answers or rerun with --auto-answers.')
           );
         }
-
-        const lectures = asArray(chapterMeta?.lectures || chapterMeta?.chapter?.lectures || chapterMeta?.data?.lectures);
         if (!lectures.length) {
           throw new Error(
             `Chapter ${chapterSequence} assessment is locked, and QUREO did not return its lesson list. ` +
@@ -876,10 +929,14 @@ export async function solveCourse(client, {
           );
         }
 
-        onProgress(autoAnswers && !coverage.complete
-          ? `Automatic answer matching is enabled. Completing ${lectures.length} lesson(s) to unlock the live assessment questions before matching the public guide.`
-          : `Assessment is locked until lessons are completed. The local answer bank covers ${coverage.answerQuestions}/${coverage.expectedQuestions} expected question IDs; completing lessons first.`
-        );
+        if (courseId === 'python_short_ar') {
+          onProgress(`Assessment is locked. Processing ${lectures.length} Python lesson(s) and their interactive exercises in order before checking assessment answers.`);
+        } else {
+          onProgress(autoAnswers && !coverage.complete
+            ? `Automatic answer matching is enabled. Completing ${lectures.length} lesson(s) to unlock the live assessment questions before matching the public guide.`
+            : `Assessment is locked until lessons are completed. The local answer bank covers ${coverage.answerQuestions}/${coverage.expectedQuestions} expected question IDs; completing lessons first.`
+          );
+        }
         for (const lesson of lectures) {
           const lessonId = String(lesson?.id ?? lesson?.lecture_id ?? '');
           checkpoint({
@@ -891,7 +948,10 @@ export async function solveCourse(client, {
             question_id: null,
             question_index: null
           });
-          await markLectureCompleted(client, chapterId, lesson, false, onProgress, lectureBrowser);
+          await markLectureCompleted(client, chapterId, lesson, false, onProgress, lectureBrowser, {
+            courseId,
+            pythonGuideAnswers: pythonGuide?.answers || []
+          });
           checkpoint({ stage: 'lesson-completed', lesson_id: lessonId });
         }
         lessonsAlreadyCompleted = true;
@@ -959,6 +1019,8 @@ export async function solveCourse(client, {
         questionDelayMs,
         lessonsAlreadyCompleted,
         lectureBrowser,
+        courseId,
+        pythonGuideAnswers: pythonGuide?.answers || [],
         onCheckpoint: patch => checkpoint({
           ...patch,
           chapter_id: chapterId,

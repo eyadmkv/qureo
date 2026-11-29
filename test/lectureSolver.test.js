@@ -1,0 +1,329 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { buildPythonTalkAnswer, solvePythonLecture } from '../src/lectureSolver.js';
+import { solveChapter } from '../src/solver.js';
+
+const lectureId = '7001';
+const chapterId = '700';
+
+function response(payload, status = 200) {
+  return new Response(payload === null ? '' : JSON.stringify(payload), {
+    status,
+    headers: { 'content-type': 'application/json' }
+  });
+}
+
+function codeTalk(id, answer, prompt = 'Print the greeting') {
+  return {
+    id,
+    type: 'try',
+    body: {
+      question: { text: prompt },
+      codes: [{ editable: true, lang: 'python', model_answer: answer }]
+    }
+  };
+}
+
+function createClient({ talks, initialTalks = [], rejectedTalkId = null } = {}) {
+  const saved = new Map(initialTalks.map(row => [
+    String(row.talk_id ?? row.id),
+    row.value ?? row
+  ]));
+  const calls = [];
+  const client = {
+    async request(url, options = {}) {
+      const parsed = new URL(url);
+      const method = String(options.method || 'GET').toUpperCase();
+      calls.push({ method, path: parsed.pathname, body: options.body ? JSON.parse(options.body) : null });
+
+      if (parsed.pathname === '/api/study/lectures/' + lectureId && method === 'GET') {
+        return response({ lecture: { id: lectureId }, talks });
+      }
+
+      if (parsed.pathname === '/api/study/students/lectures/' + lectureId && method === 'PUT') {
+        return response({});
+      }
+
+      if (parsed.pathname === '/api/study/students/lectures/' + lectureId && method === 'GET') {
+        return response({
+          talks: [...saved.entries()].map(([talk_id, value]) => ({ talk_id, value }))
+        });
+      }
+
+      const talkMatch = parsed.pathname.match(/\/api\/study\/students\/lecture-talks\/(\d+)$/u);
+      if (talkMatch && method === 'PUT') {
+        if (talkMatch[1] === String(rejectedTalkId)) {
+          return response({ result: { correct: false } });
+        }
+        saved.set(talkMatch[1], JSON.parse(options.body).value);
+        return response({ result: { accepted: true } });
+      }
+
+      if (parsed.pathname === '/api/study/students/lectures/' + lectureId + '/complete' && method === 'PUT') {
+        return response({});
+      }
+
+      throw new Error('Unexpected ' + method + ' ' + parsed.pathname);
+    }
+  };
+
+  return { client, calls };
+}
+
+test('builds a full Python code answer from the QUREO model answer', () => {
+  const result = buildPythonTalkAnswer(codeTalk('1', 'print("hello")'));
+
+  assert.deepEqual(result, {
+    required: true,
+    source: 'QUREO model answer',
+    payload: {
+      value: {
+        try: {
+          lang: 'python',
+          answer: 'print("hello")'
+        }
+      }
+    }
+  });
+});
+
+test('builds partial Python answers from each QUREO placeholder model answer', () => {
+  const result = buildPythonTalkAnswer({
+    id: '2',
+    type: 'try_partial',
+    body: {
+      codes: [{
+        lang: 'python',
+        placeholders: [
+          { name: 'fitbBlock1', model_answer: 'print' },
+          { name: 'fitbBlock2', alternative_code: '"hello"' }
+        ]
+      }]
+    }
+  });
+
+  assert.deepEqual(result.payload, {
+    value: {
+      try_partial: {
+        lang: 'python',
+        answers: [
+          { name: 'fitbBlock1', code: 'print' },
+          { name: 'fitbBlock2', code: '"hello"' }
+        ]
+      }
+    }
+  });
+});
+
+test('uses a unique explicitly correct choice and never auto-selects surveys', () => {
+  const choice = buildPythonTalkAnswer({
+    id: '3',
+    type: 'choice_question',
+    body: {
+      choices: [
+        { id: 10, value: 'wrong', text: 'Wrong', correct: false },
+        { id: 11, value: 'right', text: 'Right', correct: true }
+      ]
+    }
+  });
+  assert.deepEqual(choice.payload, {
+    value: { choice_question: { value: 'right' } }
+  });
+
+  const survey = buildPythonTalkAnswer({
+    id: '4',
+    type: 'choice_survey',
+    body: {
+      choices: [{ value: 'yes', correct: true }, { value: 'no' }]
+    }
+  });
+  assert.equal(survey.required, true);
+  assert.equal(survey.payload, undefined);
+  assert.match(survey.reason, /learner-selected/u);
+});
+
+test('matches a Python guide answer only when the exercise prompt is specific and unambiguous', () => {
+  const prompt = 'What does the len function return for a list of values?';
+  const guide = [{
+    question: prompt,
+    answer: 'print(len(values))',
+    lesson_title: 'Working with lists'
+  }];
+  const result = buildPythonTalkAnswer({
+    id: '5',
+    type: 'try',
+    body: {
+      question: { text: prompt },
+      codes: [{ lang: 'python' }]
+    }
+  }, guide);
+
+  assert.equal(result.source, 'python answer guide');
+  assert.equal(result.payload.value.try.answer, 'print(len(values))');
+
+  const ambiguous = buildPythonTalkAnswer({
+    id: '6',
+    type: 'try',
+    body: {
+      question: { text: prompt },
+      codes: [{ lang: 'python' }]
+    }
+  }, [
+    ...guide,
+    { ...guide[0], answer: 'print(len(items))' }
+  ]);
+  assert.equal(ambiguous.payload, undefined);
+});
+
+test('submits ordered Python exercises and refreshes saved state before moving to the next', async () => {
+  const { client, calls } = createClient({
+    talks: [
+      { id: '30', type: 'teacher', body: { serif: 'Introduction' } },
+      codeTalk('31', 'print("first")', 'Print the first value'),
+      {
+        id: '32',
+        type: 'choice_question',
+        body: {
+          choices: [
+            { id: 3201, value: 'wrong', correct: false },
+            { id: 3202, value: 'right', correct: true }
+          ]
+        }
+      }
+    ]
+  });
+
+  const result = await solvePythonLecture(client, chapterId, { id: lectureId, title: 'Lesson' });
+
+  assert.deepEqual(result, {
+    dryRun: false,
+    required: 2,
+    solved: 2,
+    alreadyAnswered: 0,
+    completed: true
+  });
+  assert.deepEqual(calls.map(call => call.method + ' ' + call.path), [
+    'PUT /api/study/students/lectures/' + lectureId,
+    'GET /api/study/lectures/' + lectureId,
+    'GET /api/study/students/lectures/' + lectureId,
+    'PUT /api/study/students/lecture-talks/31',
+    'GET /api/study/students/lectures/' + lectureId,
+    'PUT /api/study/students/lecture-talks/32',
+    'GET /api/study/students/lectures/' + lectureId,
+    'PUT /api/study/students/lectures/' + lectureId + '/complete'
+  ]);
+  assert.deepEqual(calls.find(call => call.path.endsWith('/lecture-talks/31')).body, {
+    value: { try: { lang: 'python', answer: 'print("first")' } }
+  });
+  assert.deepEqual(calls.find(call => call.path.endsWith('/lecture-talks/32')).body, {
+    value: { choice_question: { value: 'right' } }
+  });
+});
+
+test('stops immediately when QUREO rejects an exercise and leaves later tasks untouched', async () => {
+  const { client, calls } = createClient({
+    talks: [
+      codeTalk('41', 'print("first")'),
+      codeTalk('42', 'print("second")')
+    ],
+    rejectedTalkId: '41'
+  });
+
+  await assert.rejects(
+    solvePythonLecture(client, chapterId, { id: lectureId }),
+    /QUREO rejected exercise 41/u
+  );
+
+  assert.equal(calls.some(call => call.path.endsWith('/lecture-talks/42')), false);
+  assert.equal(calls.some(call => call.path.endsWith('/lectures/' + lectureId + '/complete')), false);
+});
+
+test('stops at an exercise with no confident answer instead of submitting placeholders', async () => {
+  const { client, calls } = createClient({
+    talks: [
+      { id: '51', type: 'try', body: { question: { text: 'Unknown task' }, codes: [{ lang: 'python' }] } },
+      codeTalk('52', 'print("later")')
+    ]
+  });
+
+  await assert.rejects(
+    solvePythonLecture(client, chapterId, { id: lectureId }),
+    /exercise 51/u
+  );
+
+  assert.equal(calls.some(call => call.method === 'PUT' && call.path.includes('/lecture-talks/')), false);
+  assert.equal(calls.some(call => call.path.endsWith('/lectures/' + lectureId + '/complete')), false);
+});
+
+test('skips an already-saved matching answer but still processes the next exercise', async () => {
+  const { client, calls } = createClient({
+    talks: [
+      codeTalk('61', 'print("saved")'),
+      codeTalk('62', 'print("new")')
+    ],
+    initialTalks: [{
+      talk_id: '61',
+      value: { try: { lang: 'python', answer: 'print("saved")' } }
+    }]
+  });
+
+  const result = await solvePythonLecture(client, chapterId, { id: lectureId });
+
+  assert.equal(result.alreadyAnswered, 1);
+  assert.equal(result.solved, 1);
+  assert.equal(calls.some(call => call.path.endsWith('/lecture-talks/61')), false);
+  assert.equal(calls.some(call => call.path.endsWith('/lecture-talks/62')), true);
+  assert.equal(calls.at(-1).path, '/api/study/students/lectures/' + lectureId + '/complete');
+});
+
+test('dry-run uses GET requests only and stops previewing after the first unresolved task', async () => {
+  const { client, calls } = createClient({
+    talks: [
+      codeTalk('71', 'print("ready")'),
+      { id: '72', type: 'try', body: { question: { text: 'Unknown task' }, codes: [{ lang: 'python' }] } },
+      codeTalk('73', 'print("not reached")')
+    ]
+  });
+  const messages = [];
+
+  const result = await solvePythonLecture(client, chapterId, { id: lectureId }, {
+    dryRun: true,
+    onProgress: message => messages.push(message)
+  });
+
+  assert.equal(result.dryRun, true);
+  assert.equal(result.solved, 1);
+  assert.ok(calls.every(call => call.method === 'GET'));
+  assert.match(messages.join('\n'), /exercise 71/u);
+  assert.match(messages.join('\n'), /exercise 72/u);
+  assert.doesNotMatch(messages.join('\n'), /exercise 73/u);
+});
+
+
+test('completes Python lesson exercises before failing closed on missing assessment answers', async () => {
+  const { client, calls } = createClient({
+    talks: [codeTalk('81', 'print("lesson complete")')]
+  });
+
+  await assert.rejects(
+    solveChapter(
+      client,
+      { id: chapterId, seq: 1, name: 'Introduction', test_type: 'review' },
+      { lectures: [{ id: lectureId, title: 'Lesson' }] },
+      [{ question: { id: '79999', type: 'description' }, choices: [] }],
+      {},
+      {
+        dryRun: false,
+        lessonsAlreadyCompleted: false,
+        courseId: 'python_short_ar',
+        pythonGuideAnswers: [],
+        onProgress: () => {}
+      }
+    ),
+    /No verified local solution for question/u
+  );
+
+  assert.equal(calls.some(call => call.path.endsWith('/lecture-talks/81')), true);
+  assert.equal(calls.some(call => call.path.endsWith('/lectures/' + lectureId + '/complete')), true);
+  assert.equal(calls.some(call => call.path.endsWith('/students/chapters/' + chapterId + '/test')), false);
+});
