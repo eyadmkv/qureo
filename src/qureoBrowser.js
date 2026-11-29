@@ -442,7 +442,7 @@ export class QureoLectureBrowser {
     await this.start();
 
     const parsed = new URL(lectureUrl);
-    if (parsed.origin !== COURSE_ORIGIN || !/^\\/chapter\\/[^/]+\\/lecture\\/[^/]+$/.test(parsed.pathname)) {
+    if (parsed.origin !== COURSE_ORIGIN || !parsed.pathname.startsWith('/chapter/') || !parsed.pathname.includes('/lecture/')) {
       throw new Error('Refusing to inspect an unexpected QUREO lesson URL.');
     }
 
@@ -478,7 +478,11 @@ export class QureoLectureBrowser {
       }
 
       const page = await this.evaluate(`(() => {
-        const clean = value => String(value || '').replace(/\\\\s+/g, ' ').trim().slice(0, 180);
+        const clean = value => String(value || '')
+          .replaceAll(String.fromCharCode(10), ' ')
+          .replaceAll(String.fromCharCode(13), ' ')
+          .replaceAll(String.fromCharCode(9), ' ')
+          .split(' ').filter(Boolean).join(' ').trim().slice(0, 180);
         const nodes = [...document.querySelectorAll(
           'textarea,input,[contenteditable="true"],[role="textbox"],.monaco-editor,.CodeMirror,.cm-editor,[data-language]'
         )];
@@ -496,7 +500,7 @@ export class QureoLectureBrowser {
           .filter(Boolean).slice(0, 80);
         const headings = [...document.querySelectorAll('h1,h2,h3,[role="heading"]')]
           .map(node => clean(node.innerText || node.textContent)).filter(Boolean).slice(0, 60);
-        const body = String(document.body?.innerText || '').replace(/\\\\s+/g, ' ').trim().slice(0, 12000);
+        const body = clean(document.body?.innerText || '').slice(0, 12000);
         const codeEditors = nodes.filter(node => {
           const attributes = [
             typeof node.className === 'string' ? node.className : '',
@@ -504,9 +508,11 @@ export class QureoLectureBrowser {
             node.getAttribute('aria-label') || '',
             node.getAttribute('placeholder') || '',
             node.getAttribute('name') || ''
-          ].join(' ');
-          return /monaco|codemirror|cm-editor|code|javascript|program|\\\\bjs\\\\b|كود/i.test(attributes);
+          ].join(' ').toLowerCase();
+          return ['monaco', 'codemirror', 'cm-editor', 'code', 'javascript', 'program', 'كود']
+            .some(token => attributes.includes(token));
         });
+        const controls = (body + ' ' + buttons.join(' ')).toLowerCase();
         return {
           href: location.href,
           title: document.title,
@@ -517,8 +523,8 @@ export class QureoLectureBrowser {
           editorCount: codeEditors.length,
           hasCodeEditor: codeEditors.length > 0,
           visibleTextLength: body.length,
-          hasRunControl: /\\\\b(run|execute|تشغيل|تنفيذ)\\\\b/i.test(body + ' ' + buttons.join(' ')),
-          hasSubmitControl: /\\\\b(submit|check|done|إرسال|تحقق|تم)\\\\b/i.test(body + ' ' + buttons.join(' '))
+          hasRunControl: ['run', 'execute', 'تشغيل', 'تنفيذ'].some(word => controls.includes(word)),
+          hasSubmitControl: ['submit', 'check', 'done', 'إرسال', 'تحقق', 'تم'].some(word => controls.includes(word))
         };
       })()`);
 
@@ -530,7 +536,7 @@ export class QureoLectureBrowser {
       for (const [requestId, observation] of this.apiObservations) {
         if (observation.method !== 'GET' || !observation.finished ||
             observation.status === null || observation.status < 200 || observation.status >= 400 ||
-            !/json/i.test(observation.mimeType)) continue;
+            !observation.mimeType.toLowerCase().includes('json')) continue;
         if (apiResponses.length >= 100) break;
         try {
           const result = await this.cdp.send('Network.getResponseBody', { requestId }, this.sessionId, 5000);
@@ -543,13 +549,7 @@ export class QureoLectureBrowser {
         }
       }
 
-      return {
-        page,
-        apiResponses,
-        apiRequestCount: this.apiObservations.size,
-        pageIdle,
-        blockedMutationCount
-      };
+      return { page, apiResponses, apiRequestCount: this.apiObservations.size, pageIdle, blockedMutationCount };
     } finally {
       await this.cdp.send('Fetch.disable', {}, this.sessionId).catch(() => {});
       removePauseListener();
