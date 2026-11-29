@@ -1,8 +1,6 @@
 name: QUREO account smoke test
 
 on:
-  push:
-    branches: [fix/account-session-smoke-tests]
   schedule:
     - cron: '17 3 * * *'
   workflow_dispatch:
@@ -13,8 +11,8 @@ permissions:
 jobs:
   account-smoke:
     name: Authenticated account and lesson check
-    runs-on: windows-2022
-    timeout-minutes: 10
+    runs-on: [self-hosted, Windows, X64]
+    timeout-minutes: 15
     steps:
       - name: Check out source
         uses: actions/checkout@v4
