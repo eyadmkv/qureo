@@ -38,7 +38,26 @@ test('verify audits lessons from the real chapter response shape', async () => {
   const lectureRequests = [];
   const client = {
     jar: { cookies: [], header: () => '' },
-    async request() {
+    async request(url) {
+      const parsed = new URL(url);
+      if (parsed.pathname === '/api/study/lectures/90001010') {
+        lectureRequests.push('/lectures/90001010');
+        return new Response(JSON.stringify({
+          lecture: { id: 90001010 },
+          exercises: [{
+            id: 'code-1',
+            type: 'javascript_code',
+            title: 'Run the code',
+            progress: {
+              executed: false,
+              studentCode: 'console.log(1);'
+            }
+          }]
+        }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' }
+        });
+      }
       return { ok: true };
     },
     async json(path) {
@@ -61,21 +80,6 @@ test('verify audits lessons from the real chapter response shape', async () => {
           chapter: { id: 90001, name: 'مقدمة', question_count: 1, test_type: 'review' },
           lectures: [{ id: 90001010, seq: 1, title: 'كيفية استخدام المحرر' }],
           section: { id: 5, course_id: 'javascript_ar' }
-        };
-      }
-      if (path === '/lectures/90001010') {
-        lectureRequests.push(path);
-        return {
-          lecture: { id: 90001010 },
-          exercises: [{
-            id: 'code-1',
-            type: 'javascript_code',
-            title: 'Run the code',
-            progress: {
-              executed: false,
-              studentCode: 'console.log(1);'
-            }
-          }]
         };
       }
       if (path === '/students/chapters/90001/review/result') {
