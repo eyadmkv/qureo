@@ -246,6 +246,38 @@ test('does not certify a lesson from API progress alone when the page is unavail
   assert.match(result.reason, /live lesson page could not be inspected/u);
 });
 
+test('reads lesson completion from the API-prefixed student progress route', () => {
+  const result = analyzeLessonSnapshot({
+    lessonId: '123',
+    lecturePayload: { lecture: { id: '123' } },
+    browserSnapshot: {
+      page: { href: 'https://me-tp.qureo.education/chapter/1/lecture/123', editorCount: 0, hasCodeEditor: false },
+      apiResponses: [{
+        path: '/api/study/students/lectures/123',
+        status: 200,
+        payload: { completed: true }
+      }],
+      apiRequests: [{
+        path: '/api/study/students/lectures/123',
+        method: 'GET',
+        status: 200,
+        mimeType: 'application/json',
+        finished: true
+      }],
+      pageIdle: true
+    }
+  });
+
+  assert.equal(result.status, 'complete');
+  assert.deepEqual(result.apiRequests, [{
+    path: '/api/study/students/lectures/123',
+    method: 'GET',
+    status: 200,
+    mimeType: 'application/json',
+    finished: true
+  }]);
+});
+
 test('keeps a completed lesson unverified when Python page APIs do not settle', () => {
   const result = analyzeLessonSnapshot({
     lessonId: '123',

@@ -299,6 +299,7 @@ program.command('verify')
   .option('--dry-run', 'Audit only; never submit answers or change progress')
   .option('--course <id>', 'Audit one course instead of every available course')
   .option('--chapter <id>', 'Audit one chapter only')
+  .option('--debug', 'Show read-only API routes and editor details for each inspected lesson')
   .action(async options => withClient(async (client, user) => {
     if (!input.isTTY && !options.dryRun) {
       throw new Error('qureo verify requires an interactive terminal to confirm repairs. Use --dry-run for a non-interactive audit.');
@@ -308,6 +309,7 @@ program.command('verify')
       ? 'Inspecting QUREO chapter ' + options.chapter + ' and its lessons in a hidden read-only browser session...'
       : 'Inspecting accessible QUREO courses and opening each lesson in a hidden read-only browser session...');
     console.log('The audit does not submit answers or complete lessons.');
+    if (options.debug) console.log('Debug mode shows API route metadata only; response bodies and session data are never printed.');
     const report = await verifyAccountCourses(client, user, {
       courseId: options.course || null,
       chapterId: options.chapter || null,
@@ -330,7 +332,7 @@ program.command('verify')
       console.log('  Unverified: ' + course.unverified);
 
       for (const chapter of course.chapters) {
-        if (chapter.status === 'perfect') continue;
+        if (chapter.status === 'perfect' && !options.debug) continue;
         console.log('  [' + chapter.status.toUpperCase() + '] ' + chapter.sequence +
           ' | ' + chapter.title + ' | ' + chapter.reason);
         console.log('    Lesson audit: ' + (chapter.lessonSummary?.total ?? 0) + ' lesson(s), ' +
@@ -345,19 +347,28 @@ program.command('verify')
           console.log('    Jewels exposed by QUREO: ' + count + (maximum === '?' ? '' : '/' + maximum));
         }
         for (const lesson of chapter.lessons || []) {
-          if (lesson.status === 'complete') continue;
+          if (lesson.status === 'complete' && !options.debug) continue;
           const editorDetails = lesson.codeEditorCount
             ? ' | ' + lesson.codeEditorCount + ' code editor(s)' +
               (lesson.codeEditorLanguages?.length ? ': ' + lesson.codeEditorLanguages.join(', ') : '')
-            : '';
+            : options.debug ? ' | no code editors detected in the inspected DOM' : '';
           console.log('    [' + lesson.status.toUpperCase() + '] Lesson ' + lesson.id +
             ' | ' + lesson.title + editorDetails + ' | ' + lesson.reason);
           for (const exercise of lesson.exercises || []) {
-            if (exercise.status === 'complete') continue;
+            if (exercise.status === 'complete' && !options.debug) continue;
             console.log('      [' + exercise.status.toUpperCase() + '] ' +
               (exercise.code ? 'Code exercise ' : 'Exercise ') + exercise.id +
               ' | ' + exercise.title +
               (exercise.issue === 'blank_saved_solution' ? ' | saved solution is blank' : ''));
+          }
+          if (options.debug && lesson.apiRequests?.length) {
+            console.log('      Observed API requests (write requests are blocked):');
+            for (const request of lesson.apiRequests) {
+              console.log('        ' + request.method + ' ' +
+                (request.status ?? 'pending') + ' ' + request.path +
+                (request.mimeType ? ' | ' + request.mimeType : '') +
+                (request.finished ? '' : ' | unfinished'));
+            }
           }
         }
       }
