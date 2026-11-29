@@ -312,7 +312,8 @@ const UNGRADED_PYTHON_CHOICE_TALK_IDS = new Set([
 
 const RUN_ONLY_PYTHON_TALK_IDS = new Set([
   '51100104017',
-  '51100105009'
+  '51100105009',
+  '51100203005'
 ]);
 
 function ungradedPythonChoiceAnswer(talk, choices) {
