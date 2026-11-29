@@ -137,7 +137,7 @@ function choiceHasCorrectFeedback(choice) {
   return feedbackRows.some(row => {
     const message = feedbackText(row).normalize('NFKC').toLocaleLowerCase('ar');
     if (!message) return false;
-    if (/(?:غير صحيح|إجابة خاطئة|الاجابة خاطئة|خطأ|خاطئ|حاول مرة أخرى|أعد المحاولة|incorrect|wrong|try again|not quite)/iu.test(message)) {
+    if (/(?:ليس صحيح|مش صحيح|غير صحيحة|غير صحيح|إجابة خاطئة|الاجابة خاطئة|خطأ|خاطئ|حاول مرة أخرى|أعد المحاولة|not correct|is not correct|isn't correct|incorrect|wrong|try again|not quite)/iu.test(message)) {
       return false;
     }
     return /(?:^|[^\p{L}])(?:صحيح|أحسنت|ممتاز|رائع|بالضبط|إجابة صحيحة|الاجابة صحيحة)(?:$|[^\p{L}])/iu.test(message) ||
