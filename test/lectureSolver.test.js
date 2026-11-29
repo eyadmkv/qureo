@@ -172,9 +172,9 @@ test('uses a unique explicitly correct choice and never auto-selects surveys', (
   assert.match(survey.reason, /learner-selected/u);
 });
 
-test('selects the first option for a three-option practice choice without grading metadata', () => {
+test('selects the first option for a known ungraded Chapter 1 lesson choice', () => {
   const result = buildPythonTalkAnswer({
-    id: '3-practice',
+    id: '51100101008',
     type: 'choice_question',
     body: {
       choices: [
@@ -191,41 +191,45 @@ test('selects the first option for a three-option practice choice without gradin
   });
 });
 
-test('keeps the three-option fallback disabled when grading flags or feedback exist', () => {
-  const graded = buildPythonTalkAnswer({
-    id: '3-graded',
+test('keeps arbitrary-choice submission limited to the known ungraded talk IDs', () => {
+  const otherThreeOptionChoice = buildPythonTalkAnswer({
+    id: '51100101009',
     type: 'choice_question',
     body: {
       choices: [
-        { id: 311, value: 'first', correct: false },
-        { id: 312, value: 'second', correct: false },
-        { id: 313, value: 'third', correct: false }
+        { id: 311, value: 'first' },
+        { id: 312, value: 'second' },
+        { id: 313, value: 'third' }
       ]
     }
   });
-  assert.equal(graded.payload, undefined);
+  assert.equal(otherThreeOptionChoice.payload, undefined);
 
-  const feedback = buildPythonTalkAnswer({
-    id: '3-feedback',
+  const explicitlyGraded = buildPythonTalkAnswer({
+    id: '51100101008',
     type: 'choice_question',
     body: {
       choices: [
-        { id: 321, value: 'first', after_talks: [{ body: { text: 'Try again.' } }] },
-        { id: 322, value: 'second' },
-        { id: 323, value: 'third' }
+        { id: 321, value: 'first', correct: false },
+        { id: 322, value: 'second', correct: false },
+        { id: 323, value: 'third', correct: false }
+      ]
+    }
+  });
+  assert.equal(explicitlyGraded.payload, undefined);
+
+  const feedback = buildPythonTalkAnswer({
+    id: '51100101008',
+    type: 'choice_question',
+    body: {
+      choices: [
+        { id: 331, value: 'first', after_talks: [{ body: { text: 'Try again.' } }] },
+        { id: 332, value: 'second' },
+        { id: 333, value: 'third' }
       ]
     }
   });
   assert.equal(feedback.payload, undefined);
-
-  const twoOptions = buildPythonTalkAnswer({
-    id: '2-options',
-    type: 'choice_question',
-    body: {
-      choices: [{ id: 331, value: 'first' }, { id: 332, value: 'second' }]
-    }
-  });
-  assert.equal(twoOptions.payload, undefined);
 });
 
 test('uses unambiguous teacher praise in after_talks as the correct choice signal', () => {
@@ -422,7 +426,7 @@ test('submits ordered Python exercises and refreshes saved state before moving t
 test('submits the first option for an ungraded three-option lesson exercise', async () => {
   const { client, calls } = createClient({
     talks: [{
-      id: '35',
+      id: '51100101008',
       type: 'choice_question',
       body: {
         choices: [
@@ -438,7 +442,7 @@ test('submits the first option for an ungraded three-option lesson exercise', as
 
   assert.equal(result.solved, 1);
   assert.deepEqual(
-    calls.find(call => call.path.endsWith('/lecture-talks/35')).body,
+    calls.find(call => call.path.endsWith('/lecture-talks/51100101008')).body,
     { value: { choice_question: { value: 'first' } } }
   );
   assert.equal(calls.at(-1).path, '/api/study/students/lectures/' + lectureId + '/complete');
