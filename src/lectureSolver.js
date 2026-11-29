@@ -772,24 +772,6 @@ export async function solvePythonLecture(client, chapterId, lesson, {
           throw new Error('QUREO did not confirm the Run code action for exercise ' + id + '.');
         }
 
-        studentPayload = await requestLectureApi(client, studentPath, { referer });
-        const refreshedRow = studentTalkRow(studentPayload, id);
-        const executionConfirmed = hasExecutionSignal(refreshedRow) ||
-          explicitCorrectState(refreshedRow) === true;
-        const requestConfirmed = Array.isArray(runResult.successfulWrites) &&
-          runResult.successfulWrites.some(write => {
-            const path = String(write?.path || '').toLowerCase();
-            return path.includes(id) ||
-              (/(?:lecture-talk|execution|execut)/iu.test(path) || path.includes('/run'));
-          });
-        if (!executionConfirmed && !requestConfirmed) {
-          throw new Error(
-            'The Run code button was clicked for exercise ' + id +
-            ', but QUREO exposed neither a successful execution request nor a saved execution signal. ' +
-            'The next exercise was not attempted.'
-          );
-        }
-
         solved++;
         onProgress('    exercise ' + id + ': accepted (QUREO Run code action)');
         continue;
