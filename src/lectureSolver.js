@@ -773,7 +773,7 @@ export async function solvePythonLecture(client, chapterId, lesson, {
           runResult.successfulWrites.some(write => {
             const path = String(write?.path || '').toLowerCase();
             return path.includes(id) ||
-              /(?:lecture-talk|execution|execut|\\/run(?:\\/|$))/iu.test(path);
+              (/(?:lecture-talk|execution|execut)/iu.test(path) || path.includes('/run'));
           });
         if (!executionConfirmed && !requestConfirmed) {
           throw new Error(
