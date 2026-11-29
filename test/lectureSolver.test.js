@@ -103,7 +103,7 @@ function createClient({ talks, initialTalks = [], rejectedTalkId = null, ungrade
     }
   };
 
-  return { client, calls };
+  return { client, calls, saved };
 }
 
 test('builds a full Python code answer from the QUREO model answer', () => {
@@ -646,6 +646,93 @@ test('stops immediately when QUREO rejects an exercise and leaves later tasks un
 
   assert.equal(calls.some(call => call.path.endsWith('/lecture-talks/42')), false);
   assert.equal(calls.some(call => call.path.endsWith('/lectures/' + lectureId + '/complete')), false);
+});
+
+
+
+test('runs the unchanged starter code for the known run-only Python exercise', async () => {
+  const prompt = 'ابحث عن الأخطاء في البرنامج. إذا وجدت خطأً، فاضغط على "تشغيل الكود".';
+  const { client, calls, saved } = createClient({
+    talks: [
+      {
+        id: '51100104017',
+        type: 'try',
+        body: {
+          question: { text: prompt },
+          codes: [{ lang: 'python' }]
+        }
+      },
+      codeTalk('83', 'print("after run-only exercise")')
+    ]
+  });
+  const browserCalls = [];
+  const lectureBrowser = {
+    async runCodeExercise(lessonId, lectureUrl, options) {
+      browserCalls.push({ lessonId, lectureUrl, options });
+      saved.set('51100104017', { executed: true });
+      return {
+        clicked: true,
+        successfulWrites: [{
+          method: 'PUT',
+          path: '/api/study/students/lecture-talks/51100104017',
+          status: 200
+        }]
+      };
+    }
+  };
+
+  const result = await solvePythonLecture(client, chapterId, { id: lectureId }, {
+    lectureBrowser
+  });
+
+  assert.deepEqual(result, {
+    dryRun: false,
+    required: 2,
+    solved: 2,
+    alreadyAnswered: 0,
+    completed: true
+  });
+  assert.deepEqual(browserCalls, [{
+    lessonId: lectureId,
+    lectureUrl: 'https://me-tp.qureo.education/chapter/700/lecture/7001',
+    options: { talkId: '51100104017', prompt }
+  }]);
+  assert.equal(calls.some(call => call.method === 'PUT' &&
+    call.path.endsWith('/lecture-talks/51100104017')), false);
+  assert.equal(calls.some(call => call.method === 'PUT' &&
+    call.path.endsWith('/lecture-talks/83')), true);
+  assert.equal(calls.at(-1).path, '/api/study/students/lectures/' + lectureId + '/complete');
+});
+
+test('skips the run-only Python exercise when QUREO already exposes its execution flag', async () => {
+  const { client, calls } = createClient({
+    talks: [{
+      id: '51100104017',
+      type: 'try',
+      body: {
+        question: { text: 'ابحث عن الأخطاء في البرنامج' },
+        codes: [{ lang: 'python' }]
+      }
+    }],
+    initialTalks: [{
+      talk_id: '51100104017',
+      value: { executed: true }
+    }]
+  });
+  const lectureBrowser = {
+    async runCodeExercise() {
+      assert.fail('The browser should not rerun an exercise QUREO already marks as executed.');
+    }
+  };
+
+  const result = await solvePythonLecture(client, chapterId, { id: lectureId }, {
+    lectureBrowser
+  });
+
+  assert.equal(result.alreadyAnswered, 1);
+  assert.equal(result.solved, 0);
+  assert.equal(result.completed, true);
+  assert.equal(calls.some(call => call.path.endsWith('/lecture-talks/51100104017')), false);
 });
 
 test('stops at an exercise with no confident answer instead of submitting placeholders', async () => {
