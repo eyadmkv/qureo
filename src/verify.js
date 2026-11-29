@@ -11,6 +11,17 @@ function asArray(value) {
   return [];
 }
 
+export function extractChapterLectures(chapterPayload, chapterRow = {}) {
+  const candidates = [
+    chapterPayload?.lectures,
+    chapterPayload?.data?.lectures,
+    chapterPayload?.chapter?.lectures,
+    chapterPayload?.data?.chapter?.lectures,
+    chapterRow?.lectures
+  ];
+  return candidates.find(Array.isArray) || [];
+}
+
 function courseIdOf(course) {
   if (typeof course === 'string') return course.trim();
   return String(course?.content_id ?? course?.course_id ?? course?.id ?? '').trim();
@@ -486,17 +497,18 @@ export async function verifyAccountCourses(client, user, {
           const progress = progressById.get(id) || null;
           const sequence = chapter.seq ?? chapter.sequence ?? id;
           const title = chapter.name || chapter.title || 'Chapter ' + sequence;
+          let detailPayload = null;
           let detail = null;
           let detailError = null;
           try {
-            const raw = await client.json('/chapters/' + encodeURIComponent(id));
-            detail = raw?.chapter || raw?.data?.chapter || raw;
+            detailPayload = await client.json('/chapters/' + encodeURIComponent(id));
+            detail = detailPayload?.chapter || detailPayload?.data?.chapter || detailPayload;
           } catch (error) {
             if (isAuthenticationError(error)) throw error;
             detailError = error.message;
           }
 
-          const rawLessons = asArray(detail?.lectures || chapter.lectures);
+          const rawLessons = extractChapterLectures(detailPayload, chapter);
           const lessons = [];
           for (const [index, lesson] of rawLessons.entries()) {
             const lessonId = String(lesson.id ?? lesson.lecture_id ?? '');
@@ -583,7 +595,11 @@ export async function verifyAccountCourses(client, user, {
           const allContentVerified = lessonsVerified && !unknownLessonData;
 
           let status = 'unverified';
-          let reason = 'QUREO did not expose enough lesson, exercise or assessment data to certify this chapter.';
+          let reason = lessons.length === 0
+            ? detailError
+              ? 'Chapter lesson metadata could not be loaded: ' + detailError
+              : 'QUREO returned no lesson records in the chapter metadata. Lesson and exercise inspection did not run.'
+            : 'QUREO did not expose enough lesson, exercise or assessment data to certify this chapter.';
           let repairAction = null;
           if (contentIncomplete) {
             status = 'incomplete';
