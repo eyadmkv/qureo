@@ -13,7 +13,14 @@ function firstText(values) {
 }
 
 function talkType(talk) {
-  return String(talk?.type ?? talk?.kind ?? talk?.body?.type ?? '')
+  return String(
+    talk?.type ??
+    talk?.kind ??
+    talk?.body?.type ??
+    talk?.body?.question?.type ??
+    talk?.question?.type ??
+    ''
+  )
     .trim()
     .toLowerCase()
     .replace(/[\s-]+/gu, '_');
@@ -21,6 +28,35 @@ function talkType(talk) {
 
 function talkBody(talk) {
   return talk?.body && typeof talk.body === 'object' ? talk.body : {};
+}
+
+function talkChoices(talk) {
+  const body = talkBody(talk);
+  const question = body.question && typeof body.question === 'object'
+    ? body.question
+    : talk?.question && typeof talk.question === 'object'
+      ? talk.question
+      : {};
+  const choiceQuestion = body.choice_question && typeof body.choice_question === 'object'
+    ? body.choice_question
+    : talk?.choice_question && typeof talk.choice_question === 'object'
+      ? talk.choice_question
+      : {};
+  const candidates = [
+    body.choices,
+    talk?.choices,
+    question.choices,
+    question.options,
+    body.options,
+    talk?.options,
+    choiceQuestion.choices,
+    choiceQuestion.options,
+    question.choice_question?.choices,
+    question.choice_question?.options
+  ];
+  return candidates.find(rows => Array.isArray(rows) && rows.length) ??
+    candidates.find(Array.isArray) ??
+    [];
 }
 
 function talkQuestion(talk) {
@@ -103,7 +139,8 @@ function choiceLabel(choice) {
 
 function choiceValue(choice) {
   const value = choice?.value ?? choice?.id ?? choice?.choice_id ?? choice?.option_id ??
-    choice?.choice?.value ?? choice?.choice?.id;
+    choice?.choice?.value ?? choice?.choice?.id ??
+    choice?.option?.value ?? choice?.option?.id;
   return value === undefined || value === null ? null : String(value);
 }
 
@@ -165,9 +202,7 @@ function talkArchiveChoiceAnswer(talk, talkAnswer) {
   if (type === 'choice_survey' || type === 'survey') return null;
 
   const body = talkBody(talk);
-  const choices = Array.isArray(body.choices)
-    ? body.choices
-    : Array.isArray(talk?.choices) ? talk.choices : [];
+  const choices = talkChoices(talk);
   if (!choices.length) {
     return {
       required: true,
@@ -315,9 +350,7 @@ function explicitPuzzleAnswer(talk) {
 export function buildPythonTalkAnswer(talk, guideAnswers = [], talkAnswer = null) {
   const type = talkType(talk);
   const body = talkBody(talk);
-  const choices = Array.isArray(body.choices)
-    ? body.choices
-    : Array.isArray(talk?.choices) ? talk.choices : [];
+  const choices = talkChoices(talk);
   const placeholders = placeholdersForTalk(talk);
   const hasCodes = Array.isArray(body.codes) && body.codes.length > 0;
   const lang = codeLanguage(talk);
