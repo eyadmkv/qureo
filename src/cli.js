@@ -332,7 +332,7 @@ program.command('verify')
       console.log('  Unverified: ' + course.unverified);
 
       for (const chapter of course.chapters) {
-        if (chapter.status === 'perfect') continue;
+        if (chapter.status === 'perfect' && !options.debug) continue;
         console.log('  [' + chapter.status.toUpperCase() + '] ' + chapter.sequence +
           ' | ' + chapter.title + ' | ' + chapter.reason);
         console.log('    Lesson audit: ' + (chapter.lessonSummary?.total ?? 0) + ' lesson(s), ' +
@@ -351,7 +351,7 @@ program.command('verify')
           const editorDetails = lesson.codeEditorCount
             ? ' | ' + lesson.codeEditorCount + ' code editor(s)' +
               (lesson.codeEditorLanguages?.length ? ': ' + lesson.codeEditorLanguages.join(', ') : '')
-            : ' | no code editors detected in the inspected DOM';
+            : options.debug ? ' | no code editors detected in the inspected DOM' : '';
           console.log('    [' + lesson.status.toUpperCase() + '] Lesson ' + lesson.id +
             ' | ' + lesson.title + editorDetails + ' | ' + lesson.reason);
           for (const exercise of lesson.exercises || []) {
