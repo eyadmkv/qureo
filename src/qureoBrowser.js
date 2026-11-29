@@ -51,6 +51,18 @@ export function toCdpCookie(cookie) {
 }
 
 
+
+export function isQureoIframeTarget(targetInfo = {}) {
+  if (targetInfo.type !== 'iframe') return false;
+  try {
+    const url = new URL(String(targetInfo.url || ''));
+    return url.protocol === 'https:' &&
+      (url.hostname === 'qureo.education' || url.hostname.endsWith('.qureo.education'));
+  } catch {
+    return false;
+  }
+}
+
 export function buildRunCodeClickScript(prompt, talkId) {
   const phrase = String(prompt || '').split(/[.!?؟]/u)[0].trim() || String(prompt || '').trim();
   const script = String.raw`(() => {
@@ -61,7 +73,7 @@ export function buildRunCodeClickScript(prompt, talkId) {
       .replace(/\s+/gu, '')
       .toLocaleLowerCase('ar');
     const needle = normalize(__PROMPT__);
-    const runLabels = [normalize('تشغيل الكود'), normalize('run code')];
+    const runLabels = [normalize('تشغيل الكود'), normalize('تشغيل'), normalize('run code'), normalize('execute')];
     const targetTalkId = __TALK_ID__;
     const roots = [document];
 
@@ -108,8 +120,9 @@ export function buildRunCodeClickScript(prompt, talkId) {
       const label = labelOf(node);
       return visible(node) && label.length <= 100 &&
         runLabels.some(candidate => label.includes(candidate)) &&
-        (node.tagName === 'BUTTON' || node.getAttribute('role') === 'button' ||
-          node.hasAttribute('tabindex') || node.hasAttribute('onclick'));
+        (node.tagName === 'BUTTON' || node.tagName === 'INPUT' ||
+          node.getAttribute('role') === 'button' || node.hasAttribute('tabindex') ||
+          node.hasAttribute('onclick') || node.hasAttribute('data-action'));
     });
 
     const contains = (scope, node) => {
@@ -758,25 +771,170 @@ export class QureoLectureBrowser {
 
     this.lastApiActivity = Date.now();
     const pageIdle = await this.waitForApiIdle(900, 18000);
-    const page = await this.evaluate('({ href: location.href, readyState: document.readyState })');
+    const page = await this.evaluate(`(() => ({
+      href: location.href,
+      title: document.title,
+      readyState: document.readyState
+    }))()`);
     if (!page?.href?.startsWith(COURSE_ORIGIN + '/chapter/')) {
       throw new Error('The hidden browser was redirected away from QUREO. Run qureo login to refresh the session.');
     }
 
     const previousRequests = new Set(this.apiObservations.keys());
-    const click = await this.evaluate(buildRunCodeClickScript(prompt, talkId));
+    const clickScript = buildRunCodeClickScript(prompt, talkId);
+    let click = await this.evaluate(clickScript);
+    let clickedFrameUrl = null;
+    const frameDiagnostics = [];
+    const frameSessions = [];
+
     if (!click?.ok) {
+      await this.cdp.send('Target.setDiscoverTargets', { discover: true }).catch(() => {});
+      const discovered = await this.cdp.send('Target.getTargets').catch(() => ({ targetInfos: [] }));
+      const targets = (Array.isArray(discovered.targetInfos) ? discovered.targetInfos : [])
+        .filter(isQureoIframeTarget)
+        .slice(0, 20);
+
+      for (const targetInfo of targets) {
+        let sessionId = null;
+        const observations = new Map();
+        const inFlight = new Set();
+        let lastActivity = Date.now();
+        const cleanup = [];
+        try {
+          const attached = await this.cdp.send('Target.attachToTarget', {
+            targetId: targetInfo.targetId,
+            flatten: true
+          });
+          sessionId = attached.sessionId;
+          await Promise.all([
+            this.cdp.send('Runtime.enable', {}, sessionId),
+            this.cdp.send('Network.enable', {}, sessionId)
+          ]);
+
+          cleanup.push(
+            this.cdp.on('Network.requestWillBeSent', params => {
+              try {
+                const url = new URL(params.request.url);
+                if (url.protocol !== 'https:' ||
+                    !(url.hostname === 'qureo.education' || url.hostname.endsWith('.qureo.education')) ||
+                    !url.pathname.includes('/api/')) return;
+                observations.set(params.requestId, {
+                  method: String(params.request.method || 'GET').toUpperCase(),
+                  path: url.pathname,
+                  status: null,
+                  finished: false
+                });
+                if (!['GET', 'HEAD'].includes(String(params.request.method || 'GET').toUpperCase())) {
+                  inFlight.add(params.requestId);
+                }
+                lastActivity = Date.now();
+              } catch {
+              }
+            }, sessionId),
+            this.cdp.on('Network.responseReceived', params => {
+              const observation = observations.get(params.requestId);
+              if (!observation) return;
+              observation.status = Number(params.response?.status ?? 0);
+              lastActivity = Date.now();
+            }, sessionId),
+            this.cdp.on('Network.loadingFinished', params => {
+              const observation = observations.get(params.requestId);
+              if (observation) observation.finished = true;
+              if (inFlight.delete(params.requestId)) lastActivity = Date.now();
+            }, sessionId),
+            this.cdp.on('Network.loadingFailed', params => {
+              const observation = observations.get(params.requestId);
+              if (observation) observation.finished = true;
+              if (inFlight.delete(params.requestId)) lastActivity = Date.now();
+            }, sessionId)
+          );
+
+          const evaluated = await this.cdp.send('Runtime.evaluate', {
+            expression: clickScript,
+            awaitPromise: true,
+            returnByValue: true,
+            userGesture: true
+          }, sessionId, 30000);
+          if (evaluated.exceptionDetails) {
+            throw new Error(
+              evaluated.exceptionDetails.exception?.description ||
+              evaluated.exceptionDetails.text ||
+              'The QUREO iframe script failed.'
+            );
+          }
+          click = evaluated.result?.value || { ok: false, reason: 'The iframe returned no result.' };
+          frameDiagnostics.push({
+            url: String(targetInfo.url || '').slice(0, 240),
+            title: String(targetInfo.title || '').slice(0, 120),
+            reason: click.reason || null,
+            promptMatches: Number(click.promptMatches || 0),
+            runButtonCount: Number(click.runButtonCount || 0),
+            runButtonLabels: click.runButtonLabels || []
+          });
+
+          if (click.ok) {
+            clickedFrameUrl = targetInfo.url || null;
+            frameSessions.push({ sessionId, observations, inFlight, cleanup, getLastActivity: () => lastActivity });
+            break;
+          }
+        } catch (error) {
+          frameDiagnostics.push({
+            url: String(targetInfo.url || '').slice(0, 240),
+            error: String(error.message || error).slice(0, 240)
+          });
+        }
+
+        for (const remove of cleanup) remove();
+        if (sessionId) {
+          await this.cdp.send('Target.detachFromTarget', { sessionId }).catch(() => {});
+        }
+      }
+    }
+
+    if (!click?.ok) {
+      const pageDetails = await this.evaluate(`(() => {
+        const clean = value => String(value || '').replace(/\\s+/gu, ' ').trim().slice(0, 180);
+        return {
+          href: location.href,
+          title: document.title,
+          text: clean(document.body?.innerText).slice(0, 900),
+          iframes: [...document.querySelectorAll('iframe')].slice(0, 12).map(frame => ({
+            src: clean(frame.src),
+            title: clean(frame.title),
+            width: Math.round(frame.getBoundingClientRect().width),
+            height: Math.round(frame.getBoundingClientRect().height)
+          }))
+        };
+      })()`).catch(() => null);
+      const frameSummary = frameDiagnostics.slice(0, 8).map(frame =>
+        frame.url + ': ' + (frame.error || frame.reason || 'no matching control') +
+        ' [' + Number(frame.promptMatches || 0) + ' prompt, ' +
+        Number(frame.runButtonCount || 0) + ' button]'
+      ).join(' | ');
       throw new Error(
         'Could not safely locate the Run code button for exercise ' + talkId + ': ' +
         String(click?.reason || 'unknown page structure') +
-        ' (' + Number(click?.promptMatches || 0) + ' prompt match(es), ' +
-        Number(click?.runButtonCount || 0) + ' Run code control(s)).'
+        ' (' + Number(click?.promptMatches || 0) + ' main-frame prompt match(es), ' +
+        Number(click?.runButtonCount || 0) + ' main-frame Run code control(s)).' +
+        (frameSummary ? ' QUREO iframe scan: ' + frameSummary : ' No QUREO iframe targets were available.') +
+        ' Page: ' + JSON.stringify(pageDetails)
       );
     }
 
-    this.onProgress('  exercise ' + talkId + ': clicked ' + (click.buttonLabel || 'Run code') + ' in the matching lesson block');
-    const settled = await this.waitForApiIdle(900, 30000);
-    await sleep(900);
+    this.onProgress('  exercise ' + talkId + ': clicked ' + (click.buttonLabel || 'Run code') +
+      (clickedFrameUrl ? ' inside QUREO iframe ' + clickedFrameUrl : ' in the lesson page'));
+
+    const startedAt = Date.now();
+    while (Date.now() - startedAt < 30000) {
+      const frameBusy = frameSessions.some(frame => frame.inFlight.size > 0);
+      const frameQuiet = frameSessions.every(frame =>
+        frame.inFlight.size === 0 && Date.now() - frame.getLastActivity() >= 900
+      );
+      if (!frameBusy && frameQuiet && this.inFlightApi.size === 0 &&
+          Date.now() - this.lastApiActivity >= 900) break;
+      await sleep(100);
+    }
+    await sleep(300);
 
     const writes = [...this.apiObservations.entries()]
       .filter(([requestId, observation]) =>
@@ -790,6 +948,21 @@ export class QureoLectureBrowser {
         status: observation.status,
         finished: observation.finished
       }));
+
+    for (const frame of frameSessions) {
+      for (const observation of frame.observations.values()) {
+        if (observation.method === 'GET' || observation.method === 'HEAD') continue;
+        writes.push({
+          method: observation.method,
+          path: observation.path,
+          status: observation.status,
+          finished: observation.finished
+        });
+      }
+      for (const remove of frame.cleanup) remove();
+      await this.cdp.send('Target.detachFromTarget', { sessionId: frame.sessionId }).catch(() => {});
+    }
+
     const successfulWrites = writes.filter(item =>
       Number.isInteger(item.status) && item.status >= 200 && item.status < 300
     );
@@ -798,12 +971,13 @@ export class QureoLectureBrowser {
       clicked: true,
       buttonLabel: click.buttonLabel,
       matchedPrompt: click.matchedPrompt,
+      frameUrl: clickedFrameUrl,
       pageIdle,
-      settled,
       writes,
       successfulWrites
     };
   }
+
 
   async completeLecture(lessonId, lectureUrl) {
     await this.start();
