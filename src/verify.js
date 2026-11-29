@@ -319,8 +319,9 @@ function findLessonProgress(payloads, lessonId) {
     const payload = item?.payload ?? item;
     const sourcePath = item?.path || '';
     visit(payload, '', sourcePath);
-    if (sourcePath === '/students/lectures/' + lessonId ||
-        sourcePath === '/students/lectures/' + lessonId + '/progress') {
+    const normalizedSourcePath = sourcePath.replace(/^\/api\/study(?=\/)/, '');
+    if (normalizedSourcePath === '/students/lectures/' + lessonId ||
+        normalizedSourcePath === '/students/lectures/' + lessonId + '/progress') {
       const status = statusOf(payload?.lecture || payload?.data || payload);
       if (status !== 'unknown') candidates.push({ status, sourcePath, path: 'response' });
     }
@@ -384,6 +385,15 @@ export function analyzeLessonSnapshot({ lessonId, lecturePayload, browserSnapsho
     codeExerciseCount: detectedCodeExercises,
     exercises,
     apiRequestCount: Number(browserSnapshot?.apiRequestCount || 0),
+    apiRequests: Array.isArray(browserSnapshot?.apiRequests)
+      ? browserSnapshot.apiRequests.map(item => ({
+          path: String(item.path || ''),
+          method: String(item.method || 'GET').toUpperCase(),
+          status: numberOrNull(item.status),
+          mimeType: String(item.mimeType || ''),
+          finished: item.finished === true
+        }))
+      : [],
     blockedMutationCount: Number(browserSnapshot?.blockedMutationCount || 0),
     pageInspected
   };
