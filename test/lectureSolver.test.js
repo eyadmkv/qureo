@@ -221,53 +221,68 @@ test('uses unambiguous teacher praise in after_talks as the correct choice signa
   assert.equal(ambiguous.payload, undefined);
 });
 
-test('uses a lesson-keyed choice answer only when it matches a live option', () => {
+test('uses a talk-ID choice record only when its stored option ID matches live QUREO choices', () => {
   const talk = {
-    id: '4c',
+    id: '51100102021',
     type: 'choice_question',
     body: {
       choices: [
-        { id: 4301, value: 'first' },
-        { id: 4302, value: 'second' }
+        { id: 4301, value: 'أول اختيار' },
+        { id: 4302, value: 'أكثر من 100 نوع' }
       ]
     }
   };
 
   const matched = buildPythonTalkAnswer(talk, [], {
-    type: 'choice',
+    kind: 'choice',
     choice_id: 4302
   });
+  assert.equal(matched.source, 'Python lesson talk archive (choice ID)');
   assert.deepEqual(matched.payload, {
-    value: { choice_question: { value: 'second' } }
+    value: { choice_question: { value: 'أكثر من 100 نوع' } }
   });
-  assert.equal(buildPythonTalkAnswer(talk, [], {
-    type: 'choice',
+
+  const stale = buildPythonTalkAnswer(talk, [], {
+    kind: 'choice',
     choice_id: 9999
-  }).payload, undefined);
+  });
+  assert.equal(stale.payload, undefined);
 });
 
-test('uses a lesson-keyed code answer for a single code exercise', () => {
-  const result = buildPythonTalkAnswer({
-    id: '4d',
-    type: 'try',
+test('maps talk-archive text to one exact live choice label', () => {
+  const talk = {
+    id: '51100104004',
+    type: 'choice_question',
     body: {
-      question: { text: 'Print the greeting' },
-      codes: [{ lang: 'python' }]
+      choices: [
+        { id: 4401, value: 'المحرر' },
+        { id: 4402, value: 'وحدة التحكم' }
+      ]
     }
-  }, [], {
-    type: 'description',
-    answer_code: 'print("Good morning")'
+  };
+
+  const result = buildPythonTalkAnswer(talk, [], {
+    kind: 'code',
+    value: 'المحرر'
+  });
+  assert.equal(result.source, 'Python lesson talk archive (exact option text)');
+  assert.deepEqual(result.payload, {
+    value: { choice_question: { value: 'المحرر' } }
   });
 
-  assert.equal(result.source, 'chapter answer bank');
-  assert.deepEqual(result.payload, {
-    value: {
-      try: {
-        lang: 'python',
-        answer: 'print("Good morning")'
-      }
+  const ambiguous = buildPythonTalkAnswer({
+    ...talk,
+    body: {
+      choices: [
+        { id: 4401, value: 'المحرر' },
+        { id: 4402, value: 'المحرر' }
+      ]
     }
+  }, [], {
+    kind: 'code',
+    value: 'المحرر'
   });
+  assert.equal(ambiguous.payload, undefined);
 });
 
 test('matches a Python guide answer only when the exercise prompt is specific and unambiguous', () => {
@@ -424,7 +439,9 @@ test('uses a lesson-keyed community answer only when the lesson has one interact
     chapterId,
     { id: lectureId },
     {
-      lessonAnswer: { type: 'choice', choice_id: choiceId }
+      talkAnswers: {
+        '8111': { kind: 'choice', choice_id: choiceId }
+      }
     }
   );
 
@@ -435,7 +452,7 @@ test('uses a lesson-keyed community answer only when the lesson has one interact
   );
 });
 
-test('does not reuse a lesson-keyed answer across multiple interactive tasks', async () => {
+test('uses talk answers only for their exact talk IDs', async () => {
   const { client, calls } = createClient({
     talks: [
       {
@@ -443,17 +460,24 @@ test('does not reuse a lesson-keyed answer across multiple interactive tasks', a
         type: 'choice_question',
         body: { choices: [{ id: 821, value: 'first' }, { id: 822, value: 'second' }] }
       },
-      codeTalk('8212', 'print("known later task")')
+      {
+        id: '8212',
+        type: 'choice_question',
+        body: { choices: [{ id: 823, value: 'third' }, { id: 824, value: 'fourth' }] }
+      }
     ]
   });
 
   await assert.rejects(
     solvePythonLecture(client, chapterId, { id: lectureId }, {
-      lessonAnswer: { type: 'choice', choice_id: 821 }
+      talkAnswers: {
+        '8211': { kind: 'choice', choice_id: 821 }
+      }
     }),
-    /exercise 8211/u
+    /exercise 8212/u
   );
-  assert.equal(calls.some(call => call.path.includes('/lecture-talks/')), false);
+  assert.equal(calls.some(call => call.path.endsWith('/lecture-talks/8211')), true);
+  assert.equal(calls.some(call => call.path.endsWith('/lecture-talks/8212')), false);
 });
 
 test('dry-run uses GET requests only and stops previewing after the first unresolved task', async () => {
@@ -480,7 +504,7 @@ test('dry-run uses GET requests only and stops previewing after the first unreso
 });
 
 
-test('passes lesson-keyed community answers into Python lesson solving', async () => {
+test('passes talk-ID answer records into Python lesson solving', async () => {
   const choiceId = 9101;
   const assessment = {
     modelAnswer: 'print("official assessment answer")',
@@ -505,14 +529,15 @@ test('passes lesson-keyed community answers into Python lesson solving', async (
     { id: chapterId, seq: 1, name: 'Introduction', test_type: 'review' },
     { lectures: [{ id: lectureId, title: 'Lesson' }] },
     [{ question: { id: '79999', type: 'description' } }],
-    {
-      [lectureId]: { type: 'choice', choice_id: choiceId }
-    },
+    {},
     {
       dryRun: false,
       lessonsAlreadyCompleted: false,
       courseId: 'python_short_ar',
       pythonGuideAnswers: [],
+      pythonTalkAnswers: {
+        '91011': { kind: 'choice', choice_id: choiceId }
+      },
       onProgress: () => {}
     }
   );
