@@ -1,7 +1,7 @@
 import test from 'node:test';
 import { QureoHttpClient } from '../src/http.js';
 import assert from 'node:assert/strict';
-import { buildLectureCompletionScript, buildQureoLessonNavigationUrls, buildRunCodeClickScript, isCodeEditorDescriptor, isQureoIframeTarget, toCdpCookie, waitForApiIdle } from '../src/qureoBrowser.js';
+import { buildLectureCompletionScript, buildQureoLessonNavigationUrls, buildRunCodeClickScript, buildRunCodeReadinessScript, isCodeEditorDescriptor, isQureoIframeTarget, toCdpCookie, waitForApiIdle } from '../src/qureoBrowser.js';
 
 test('maps host-only session cookies to an exact HTTPS URL', () => {
   const result = toCdpCookie({
@@ -180,6 +180,19 @@ test('builds a scoped Run code click script for the exact Python exercise prompt
   assert.doesNotThrow(() => new Function(script));
 });
 
+
+test('waits for the exact exercise prompt and visible Run code control', () => {
+  const prompt = 'انقر على "تشغيل الكود" دون تعديل البرنامج.';
+  const script = buildRunCodeReadinessScript(prompt);
+
+  assert.match(script, /انقر على/u);
+  assert.match(script, /تشغيل الكود/u);
+  assert.match(script, /promptVisible && runButtonVisible/u);
+  assert.match(script, /frameReady/u);
+  assert.doesNotMatch(script, /target\\.click\\(\\)/u);
+  assert.doesNotMatch(script, /__PROMPT__/u);
+  assert.doesNotThrow(() => new Function(script));
+});
 
 test('only attaches to HTTPS QUREO iframe targets', () => {
   assert.equal(isQureoIframeTarget({
