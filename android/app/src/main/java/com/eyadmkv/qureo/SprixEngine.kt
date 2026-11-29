@@ -251,10 +251,19 @@ class SprixSolver(
                 }
                 "test" -> {
                     if (dryRun) {
-                        onProgress("Would start test ${item.id}, apply mapped answers and submit for grading.")
+                        onProgress("Would refresh test ${item.id} availability, start it if unlocked, apply mapped answers and submit for grading.")
                         break
                     }
-                    if (!item.unlocked) throw IllegalStateException("Test ${item.id} is locked. No test attempt was started.")
+                    units = api.curriculum(subjectId.toString())
+                    val latestItem = flattenCurriculum(units).firstOrNull {
+                        it.type == "test" && it.id == item.id
+                    } ?: throw IllegalStateException("SPRIX test ${item.id} disappeared from the refreshed curriculum.")
+
+                    if (!latestItem.unlocked) {
+                        throw IllegalStateException(
+                            "Test ${item.id} is still locked in the refreshed curriculum. No test attempt was started."
+                        )
+                    }
                     val started = api.startTest(item.id)
                     val data = started.optJSONObject("data") ?: started
                     val plan = buildTestPlan(data, bank)
@@ -389,14 +398,13 @@ class SprixSolver(
         val data = completionResponse.optJSONObject("data")
         val explicitCompletion = data?.optBoolean("is_completed") == true ||
             data?.optBoolean("completed") == true
-        if (explicitCompletion) return original
 
         repeat(4) { attempt ->
             val refreshed = api.curriculum(subjectId)
             val current = flattenCurriculum(refreshed).firstOrNull {
                 it.type == item.type && it.id == item.id
             } ?: throw IllegalStateException("SPRIX item ${item.id} disappeared after completion.")
-            if (current.completed) return refreshed
+            if (current.completed || explicitCompletion) return refreshed
             if (attempt < 3) delay(350)
         }
 
