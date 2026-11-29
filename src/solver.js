@@ -850,7 +850,7 @@ export async function solveCourse(client, {
 
   let chaptersCompleted = 0;
   let questionsSubmitted = 0;
-  const lectureBrowser = new QureoLectureBrowser(client, { onProgress });
+  const lectureBrowser = new QureoLectureBrowser(client, { onProgress, contentId: courseId });
   let lastCheckpoint = {
     schema_version: 1,
     course_id: courseId,
