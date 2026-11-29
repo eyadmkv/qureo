@@ -462,22 +462,21 @@ export async function solveChapter(client, chapter, chapterMeta, questions, answ
   let prepared = prepareQuestions();
   const missing = prepared.filter(row => !row.answer);
   const bootstrapCount = prepared.filter(row => row.bootstrap).length;
-  if (missing.length) {
-    const details = missing.map(({ item, question }) => {
-      const id = String(question?.id ?? 'unknown');
-      const saved = answers[id];
-      const type = normalizedQuestionType(question, item) || 'unspecified';
-      const options = questionChoiceOptions(item, question);
-      const optionIds = options.map(choiceOptionId).filter(Boolean);
-      const stored = saved
-        ? `stored=${saved.type}${saved.type === 'choice' ? `(${saved.choice_id})` : ''}`
-        : 'no stored answer';
-      const optionsText = optionIds.length ? ` live-option-ids=${optionIds.join('/')}` : '';
-      return `${id} [${stored}, live-type=${type}${optionsText}]`;
-    });
-    throw new Error(
-      `No verified local solution for question(s): ${details.join('; ')}. No answers were submitted and the chapter was left untouched.`
-    );
+  const missingDetails = missing.map(({ item, question }) => {
+    const id = String(question?.id ?? 'unknown');
+    const saved = answers[id];
+    const type = normalizedQuestionType(question, item) || 'unspecified';
+    const options = questionChoiceOptions(item, question);
+    const optionIds = options.map(choiceOptionId).filter(Boolean);
+    const stored = saved
+      ? `stored=${saved.type}${saved.type === 'choice' ? `(${saved.choice_id})` : ''}`
+      : 'no stored answer';
+    const optionsText = optionIds.length ? ` live-option-ids=${optionIds.join('/')}` : '';
+    return `${id} [${stored}, live-type=${type}${optionsText}]`;
+  });
+  const missingMessage = `No verified local solution for question(s): ${missingDetails.join('; ')}. No assessment answers were submitted.`;
+  if (missing.length && courseId !== 'python_short_ar') {
+    throw new Error(missingMessage + ' The chapter was left untouched.');
   }
 
   const lectures = asArray(chapterMeta?.lectures || chapterMeta?.chapter?.lectures || chapterMeta?.data?.lectures);
@@ -505,6 +504,10 @@ export async function solveChapter(client, chapter, chapterMeta, questions, answ
         });
       }
     }
+    if (missing.length) {
+      onProgress('  [dry-run] assessment preview skipped: ' + missingMessage);
+      return { submitted: 0, correct: 0, total: prepared.length, attempts: 0, dryRun: true, missingQuestions: missing.length };
+    }
     for (const row of prepared) {
       const answerPreview = row.answer.type === 'choice'
         ? `choice ${row.answer.choice_id}`
@@ -525,6 +528,8 @@ export async function solveChapter(client, chapter, chapterMeta, questions, answ
       onCheckpoint({ stage: 'lesson-completed', lesson_id: lessonId });
     }
   }
+
+  if (missing.length) throw new Error(missingMessage + ' All lessons were processed before the assessment was left untouched.');
 
   const testType = chapter.test_type || chapterMeta?.test_type || chapterMeta?.chapter?.test_type || 'review';
   const endpointKind = testType === 'review' ? 'review-questions' : 'test-questions';
@@ -896,7 +901,7 @@ export async function solveCourse(client, {
           checkpoint({ stage: 'lesson-previewed', lesson_id: null });
           continue;
         }
-        if ((!coverage.complete && !autoAnswers) || dryRun) {
+        if (((!coverage.complete && !autoAnswers) && courseId !== 'python_short_ar') || dryRun) {
           const expected = coverage.expectedQuestions ?? 'unknown';
           throw new Error(
             `Chapter ${chapterSequence} assessment is locked until its lessons are completed. ` +
@@ -913,10 +918,14 @@ export async function solveCourse(client, {
           );
         }
 
-        onProgress(autoAnswers && !coverage.complete
-          ? `Automatic answer matching is enabled. Completing ${lectures.length} lesson(s) to unlock the live assessment questions before matching the public guide.`
-          : `Assessment is locked until lessons are completed. The local answer bank covers ${coverage.answerQuestions}/${coverage.expectedQuestions} expected question IDs; completing lessons first.`
-        );
+        if (courseId === 'python_short_ar') {
+          onProgress(`Assessment is locked. Processing ${lectures.length} Python lesson(s) and their interactive exercises in order before checking assessment answers.`);
+        } else {
+          onProgress(autoAnswers && !coverage.complete
+            ? `Automatic answer matching is enabled. Completing ${lectures.length} lesson(s) to unlock the live assessment questions before matching the public guide.`
+            : `Assessment is locked until lessons are completed. The local answer bank covers ${coverage.answerQuestions}/${coverage.expectedQuestions} expected question IDs; completing lessons first.`
+          );
+        }
         for (const lesson of lectures) {
           const lessonId = String(lesson?.id ?? lesson?.lecture_id ?? '');
           checkpoint({
