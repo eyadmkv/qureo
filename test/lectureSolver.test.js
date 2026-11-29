@@ -306,7 +306,10 @@ test('uses a talk-ID choice record only when its stored option ID matches live Q
     kind: 'choice',
     choice_id: 9999
   });
-  assert.equal(stale.payload, undefined);
+  assert.equal(stale.source, 'Python lesson practice choice (first available option)');
+  assert.deepEqual(stale.payload, {
+    value: { choice_question: { value: 'أول اختيار' } }
+  });
 });
 
 test('maps talk-archive text to one exact live choice label', () => {
@@ -342,7 +345,10 @@ test('maps talk-archive text to one exact live choice label', () => {
     kind: 'code',
     value: 'المحرر'
   });
-  assert.equal(ambiguous.payload, undefined);
+  assert.equal(ambiguous.source, 'Python lesson practice choice (first available option)');
+  assert.deepEqual(ambiguous.payload, {
+    value: { choice_question: { value: 'المحرر' } }
+  });
 });
 
 test('matches a Python guide answer only when the exercise prompt is specific and unambiguous', () => {
