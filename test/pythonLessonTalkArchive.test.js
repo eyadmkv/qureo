@@ -30,7 +30,7 @@ test('loads talk answers by chapter and exact talk ID', () => {
   });
 
   assert.equal(result.chapterCount, 2);
-  assert.equal(result.answerCount, 4);
+  assert.equal(result.answerCount, 5);
   assert.deepEqual(result.chapters['511001'].talks['51100102021'], {
     kind: 'code',
     value: 'أكثر من 100 نوع'
