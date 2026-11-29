@@ -122,7 +122,7 @@ export function buildRunCodeClickScript(prompt, talkId) {
       node.hasAttribute('onclick') || node.hasAttribute('data-action');
     const hasClasses = (node, tokens) => tokens.every(token => node.classList?.contains(token));
     const directIdButtons = elements.filter(node =>
-      node.id === 'code-exec' && visible(node) && isClickable(node)
+      node.matches?.('#code-exec') && visible(node) && isClickable(node)
     );
     const expectedButtonClasses = ['EyBp646g', 'ZNqls4I3', 'XmLR1VGG'];
     const knownButtons = directIdButtons.filter(node => {
