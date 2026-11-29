@@ -298,15 +298,19 @@ program.command('verify')
   .description('Audit chapter assessments, every lesson exercise, saved code answers and exposed jewel state')
   .option('--dry-run', 'Audit only; never submit answers or change progress')
   .option('--course <id>', 'Audit one course instead of every available course')
+  .option('--chapter <id>', 'Audit one chapter only')
   .action(async options => withClient(async (client, user) => {
     if (!input.isTTY && !options.dryRun) {
       throw new Error('qureo verify requires an interactive terminal to confirm repairs. Use --dry-run for a non-interactive audit.');
     }
 
-    console.log('Inspecting accessible QUREO courses and opening each lesson in a hidden read-only browser session...');
+    console.log(options.chapter
+      ? 'Inspecting QUREO chapter ' + options.chapter + ' and its lessons in a hidden read-only browser session...'
+      : 'Inspecting accessible QUREO courses and opening each lesson in a hidden read-only browser session...');
     console.log('The audit does not submit answers or complete lessons.');
     const report = await verifyAccountCourses(client, user, {
       courseId: options.course || null,
+      chapterId: options.chapter || null,
       onProgress: message => console.log(message)
     });
 
