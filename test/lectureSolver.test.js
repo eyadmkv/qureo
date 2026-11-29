@@ -199,6 +199,60 @@ test('selects the first option for a known ungraded Chapter 1 lesson choice', ()
   }
 });
 
+test('selects the first available option for known ungraded talks with two options', () => {
+  for (const id of ['51100101008', '51100102021', '51100104004']) {
+    const result = buildPythonTalkAnswer({
+      id,
+      type: 'choice_question',
+      body: {
+        question: {
+          choices: [
+            { choice: { id: 371, text: 'first visible option' } },
+            { choice: { id: 372, text: 'second visible option' } }
+          ]
+        }
+      }
+    });
+
+    assert.equal(result.ungraded, true);
+    assert.deepEqual(result.payload, {
+      value: { choice_question: { value: '371' } }
+    });
+  }
+});
+
+test('skips malformed options and selects the first option with a usable value', () => {
+  const result = buildPythonTalkAnswer({
+    id: '51100101008',
+    type: 'choice_question',
+    body: {
+      choices: [
+        { text: 'unusable option without an identifier' },
+        { option: { id: 381, text: 'first usable option' } },
+        { option: { id: 382, text: 'second usable option' } }
+      ]
+    }
+  });
+
+  assert.equal(result.ungraded, true);
+  assert.deepEqual(result.payload, {
+    value: { choice_question: { value: '381' } }
+  });
+
+  const noUsableOption = buildPythonTalkAnswer({
+    id: '51100101008',
+    type: 'choice_question',
+    body: {
+      choices: [
+        { text: 'first' },
+        { label: 'second' }
+      ]
+    }
+  });
+  assert.equal(noUsableOption.payload, undefined);
+  assert.match(noUsableOption.reason, /usable choice value/u);
+});
+
 test('reads lesson choices nested under either question field', () => {
   const bodyQuestion = buildPythonTalkAnswer({
     id: '51100101008',

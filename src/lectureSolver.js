@@ -314,20 +314,12 @@ function ungradedPythonChoiceAnswer(talk, choices) {
   const talkId = String(talk?.id ?? talk?.talk_id ?? talk?.lecture_talk_id ?? '');
   if (!UNGRADED_PYTHON_CHOICE_TALK_IDS.has(talkId)) return null;
 
-  if (choices.length !== 3) {
-    return {
-      required: true,
-      reason: 'Known ungraded exercise ' + talkId + ' exposed ' + choices.length +
-        ' readable options; exactly three are required for the safe first-option rule.'
-    };
-  }
-
-  const values = choices.map(choiceValue);
-  if (values.some(value => value === null) || new Set(values).size !== 3) {
+  const selected = choices.find(choice => choiceValue(choice) !== null);
+  if (!selected) {
     return {
       required: true,
       reason: 'Known ungraded exercise ' + talkId +
-        ' exposed three options, but their nested option values were missing or duplicated.'
+        ' did not expose any option with a usable choice value.'
     };
   }
 
@@ -338,7 +330,7 @@ function ungradedPythonChoiceAnswer(talk, choices) {
     payload: {
       value: {
         choice_question: {
-          value: values[0]
+          value: choiceValue(selected)
         }
       }
     }
