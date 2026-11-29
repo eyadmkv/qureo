@@ -195,8 +195,13 @@ export class QureoHttpClient {
     const contentType = userResponse.headers.get('content-type') || '';
     if (!contentType.toLowerCase().includes('json')) {
       const responseBody = await userResponse.text().catch(() => '');
-      const title = responseBody.match(/<title[^>]*>([\\s\\S]*?)<\\/title>/i)?.[1]
-        ?.replace(/\\s+/gu, ' ').trim().slice(0, 100) || '';
+      const lowerBody = responseBody.toLowerCase();
+      const titleStart = lowerBody.indexOf('<title');
+      const titleContentStart = titleStart >= 0 ? responseBody.indexOf('>', titleStart) + 1 : -1;
+      const titleEnd = titleContentStart > 0 ? lowerBody.indexOf('</title>', titleContentStart) : -1;
+      const title = titleEnd > titleContentStart
+        ? responseBody.slice(titleContentStart, titleEnd).replaceAll('\\n', ' ').replaceAll('\\r', ' ').trim().slice(0, 100)
+        : '';
       let responsePath = '';
       try { responsePath = new URL(userResponse.url).pathname; } catch {}
       const server = userResponse.headers.get('server') || '';
