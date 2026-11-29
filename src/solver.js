@@ -332,13 +332,15 @@ function writeSolveCheckpoint(value) {
 
 export async function markLectureCompleted(client, chapterId, lesson, dryRun, onProgress, lectureBrowser, {
   courseId = null,
-  pythonGuideAnswers = []
+  pythonGuideAnswers = [],
+  lessonAnswer = null
 } = {}) {
   const lessonId = lesson?.id ?? lesson?.lecture_id;
   if (lessonId === undefined || lessonId === null) return;
   if (courseId === 'python_short_ar') {
     return solvePythonLecture(client, chapterId, lesson, {
       guideAnswers: pythonGuideAnswers,
+      lessonAnswer,
       dryRun,
       onProgress
     });
@@ -498,9 +500,11 @@ export async function solveChapter(client, chapter, chapterMeta, questions, answ
   if (dryRun) {
     if (courseId === 'python_short_ar' && !lessonsAlreadyCompleted) {
       for (const lesson of lectures) {
+        const lessonId = String(lesson?.id ?? lesson?.lecture_id ?? '');
         await markLectureCompleted(client, chapterId, lesson, true, onProgress, lectureBrowser, {
           courseId,
-          pythonGuideAnswers
+          pythonGuideAnswers,
+          lessonAnswer: answers[lessonId] ?? null
         });
       }
     }
@@ -523,7 +527,8 @@ export async function solveChapter(client, chapter, chapterMeta, questions, answ
       onCheckpoint({ stage: 'lesson-start', lesson_id: lessonId, question_id: null, question_index: null });
       await markLectureCompleted(client, chapterId, lesson, false, onProgress, lectureBrowser, {
         courseId,
-        pythonGuideAnswers
+        pythonGuideAnswers,
+        lessonAnswer: answers[lessonId] ?? null
       });
       onCheckpoint({ stage: 'lesson-completed', lesson_id: lessonId });
     }
@@ -904,9 +909,11 @@ export async function solveCourse(client, {
           }
           onProgress('Assessment is locked. Previewing ordered Python lesson tasks without submitting anything.');
           for (const lesson of lectures) {
+            const lessonId = String(lesson?.id ?? lesson?.lecture_id ?? '');
             await markLectureCompleted(client, chapterId, lesson, true, onProgress, lectureBrowser, {
               courseId,
-              pythonGuideAnswers: pythonGuide?.answers || []
+              pythonGuideAnswers: pythonGuide?.answers || [],
+              lessonAnswer: answers[lessonId] ?? null
             });
           }
           checkpoint({ stage: 'lesson-previewed', lesson_id: null });
@@ -950,7 +957,8 @@ export async function solveCourse(client, {
           });
           await markLectureCompleted(client, chapterId, lesson, false, onProgress, lectureBrowser, {
             courseId,
-            pythonGuideAnswers: pythonGuide?.answers || []
+            pythonGuideAnswers: pythonGuide?.answers || [],
+            lessonAnswer: answers[lessonId] ?? null
           });
           checkpoint({ stage: 'lesson-completed', lesson_id: lessonId });
         }

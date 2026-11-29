@@ -26,6 +26,7 @@ function talkBody(talk) {
 function talkQuestion(talk) {
   const body = talkBody(talk);
   const question = body.question || talk?.question || {};
+  const codeRows = Array.isArray(body.codes) ? body.codes : [];
   return firstText([
     question.text,
     question.content,
@@ -35,8 +36,22 @@ function talkQuestion(talk) {
     body.question_text,
     talk?.question_text,
     talk?.prompt,
+    body.content,
+    body.text,
+    body.title,
+    talk?.content,
+    talk?.text,
+    talk?.title,
+    talk?.name,
     question.description,
-    body.description
+    body.description,
+    body.serif,
+    ...codeRows.flatMap(row => [
+      row?.question?.text,
+      row?.question?.content,
+      row?.prompt,
+      row?.description
+    ])
   ]).replace(/\s+/gu, ' ').trim();
 }
 
@@ -101,6 +116,96 @@ function explicitCorrectChoices(choices) {
   );
 }
 
+function feedbackText(row) {
+  return firstText([
+    row?.body?.serif,
+    row?.body?.text,
+    row?.body?.content,
+    row?.body?.message,
+    row?.serif,
+    row?.text,
+    row?.content,
+    row?.message
+  ]);
+}
+
+function choiceHasCorrectFeedback(choice) {
+  const feedbackRows = [
+    ...(Array.isArray(choice?.after_talks) ? choice.after_talks : []),
+    ...(Array.isArray(choice?.choice?.after_talks) ? choice.choice.after_talks : [])
+  ];
+  return feedbackRows.some(row => {
+    const message = feedbackText(row).normalize('NFKC').toLocaleLowerCase('ar');
+    if (!message) return false;
+    if (/(?:ليس صحيح|مش صحيح|غير صحيحة|غير صحيح|إجابة خاطئة|الاجابة خاطئة|خطأ|خاطئ|حاول مرة أخرى|أعد المحاولة|not correct|is not correct|isn't correct|incorrect|wrong|try again|not quite)/iu.test(message)) {
+      return false;
+    }
+    return /(?:^|[^\p{L}])(?:صحيح|أحسنت|ممتاز|رائع|بالضبط|إجابة صحيحة|الاجابة صحيحة)(?:$|[^\p{L}])/iu.test(message) ||
+      /\b(?:correct|right|great|excellent|bravo|well done|that's right|you are right)\b/iu.test(message);
+  });
+}
+
+function feedbackCorrectChoices(choices) {
+  return choices.filter(choice => {
+    const flags = [
+      choice?.correct,
+      choice?.is_correct,
+      choice?.answer_correct,
+      choice?.choice?.correct
+    ];
+    if (flags.includes(false)) return false;
+    return choiceHasCorrectFeedback(choice);
+  });
+}
+
+function lessonBankAnswerForTalk(talk, lessonAnswer) {
+  if (!lessonAnswer || typeof lessonAnswer !== 'object') return null;
+
+  const type = talkType(talk);
+  const body = talkBody(talk);
+  const choices = Array.isArray(body.choices)
+    ? body.choices
+    : Array.isArray(talk?.choices) ? talk.choices : [];
+  const hasCodes = Array.isArray(body.codes) && body.codes.length > 0;
+  const placeholders = placeholdersForTalk(talk);
+
+  if (type === 'choice_survey' || type === 'survey') return null;
+
+  if (type === 'choice_question' || type === 'choice' || (choices.length && !hasCodes)) {
+    if (lessonAnswer.type !== 'choice') return null;
+    const choiceId = text(lessonAnswer.choice_id ?? lessonAnswer.value);
+    if (!choiceId) return null;
+    const matches = choices.filter(choice => [
+      choice?.id,
+      choice?.choice_id,
+      choice?.option_id,
+      choice?.value,
+      choice?.choice?.id,
+      choice?.choice?.value
+    ].some(value => value !== undefined && value !== null && String(value) === choiceId));
+    if (matches.length !== 1) return null;
+    const value = choiceValue(matches[0]);
+    if (value === null) return null;
+    return {
+      required: true,
+      source: 'chapter answer bank',
+      payload: { value: { choice_question: { value } } }
+    };
+  }
+
+  if (placeholders.length || type === 'try_partial' || type === 'puzzle') return null;
+  if (!(['try', 'try_large', 'description', 'code', 'code_editor'].includes(type) || hasCodes)) {
+    return null;
+  }
+  const answer = text(lessonAnswer.answer_code ?? lessonAnswer.code ?? '');
+  if (!['description', 'code'].includes(lessonAnswer.type) || !answer) return null;
+  return {
+    required: true,
+    source: 'chapter answer bank',
+    payload: { value: { try: { lang: codeLanguage(talk), answer } } }
+  };
+}
+
 function extractGuideCode(answer) {
   const source = text(answer).replace(/\r/gu, '');
   const fenced = source.match(/^\s*\x60\x60\x60(?:python|py)?\s*([\s\S]*?)\s*\x60\x60\x60\s*$/iu);
@@ -153,7 +258,7 @@ function explicitPuzzleAnswer(talk) {
   return '';
 }
 
-export function buildPythonTalkAnswer(talk, guideAnswers = []) {
+export function buildPythonTalkAnswer(talk, guideAnswers = [], lessonAnswer = null) {
   const type = talkType(talk);
   const body = talkBody(talk);
   const choices = Array.isArray(body.choices)
@@ -171,7 +276,8 @@ export function buildPythonTalkAnswer(talk, guideAnswers = []) {
   }
 
   if (type === 'choice_question' || type === 'choice' || (choices.length && !hasCodes)) {
-    const correct = explicitCorrectChoices(choices);
+    const flagged = explicitCorrectChoices(choices);
+    const correct = flagged.length ? flagged : feedbackCorrectChoices(choices);
     if (correct.length === 1) {
       const value = choiceValue(correct[0]);
       if (value !== null) {
@@ -199,7 +305,7 @@ export function buildPythonTalkAnswer(talk, guideAnswers = []) {
       }
     }
 
-    return {
+    return lessonBankAnswerForTalk(talk, lessonAnswer) || {
       required: true,
       reason: 'No verified correct choice was exposed and the Python guide did not identify one unambiguous option.'
     };
@@ -246,7 +352,7 @@ export function buildPythonTalkAnswer(talk, guideAnswers = []) {
     const guide = explicit ? null : answerFromGuide(talk, guideAnswers);
     const answer = explicit || guide?.answer || '';
     if (!answer) {
-      return {
+      return lessonBankAnswerForTalk(talk, lessonAnswer) || {
         required: true,
         reason: 'No QUREO model code was exposed and the Python guide could not confidently match this prompt.'
       };
@@ -403,6 +509,7 @@ function answerPayloadMatches(row, payload) {
 
 export async function solvePythonLecture(client, chapterId, lesson, {
   guideAnswers = [],
+  lessonAnswer = null,
   dryRun = false,
   onProgress = () => {}
 } = {}) {
@@ -441,6 +548,11 @@ export async function solvePythonLecture(client, chapterId, lesson, {
     throw new Error('QUREO did not expose the ordered talks array for lesson ' + lessonId + '.');
   }
 
+  const interactiveTalkCount = talks.filter(talk =>
+    buildPythonTalkAnswer(talk, guideAnswers).required
+  ).length;
+  const scopedLessonAnswer = interactiveTalkCount === 1 ? lessonAnswer : null;
+
   let studentPayload = await requestLectureApi(client, studentPath, { referer });
   let solved = 0;
   let readyToSubmit = 0;
@@ -457,14 +569,16 @@ export async function solvePythonLecture(client, chapterId, lesson, {
       continue;
     }
 
-    const result = buildPythonTalkAnswer(talk, guideAnswers);
+    const result = buildPythonTalkAnswer(talk, guideAnswers, scopedLessonAnswer);
     if (!result.required) continue;
     required++;
 
     const title = taskTitle(talk, id);
     if (!result.payload) {
+      const prompt = talkQuestion(talk);
+      const promptDetail = prompt ? ' Prompt: ' + prompt.slice(0, 180) : '';
       const message = 'Lesson ' + lessonId + ', exercise ' + id + ' (' + title + '): ' +
-        (result.reason || 'No reliable answer is available.');
+        (result.reason || 'No reliable answer is available.') + promptDetail;
       if (dryRun) {
         onProgress('    [needs input] ' + message);
         break;
