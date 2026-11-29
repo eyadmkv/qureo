@@ -500,9 +500,24 @@ export class QureoLectureBrowser {
           .replaceAll(String.fromCharCode(13), ' ')
           .replaceAll(String.fromCharCode(9), ' ')
           .split(' ').filter(Boolean).join(' ').trim().slice(0, 180);
-        const nodes = [...document.querySelectorAll(
+        const roots = [document];
+        for (let index = 0; index < roots.length && index < 40; index++) {
+          const root = roots[index];
+          for (const node of root.querySelectorAll('*')) {
+            if (node.shadowRoot) roots.push(node.shadowRoot);
+            if (node.tagName === 'IFRAME') {
+              try {
+                if (node.contentDocument) roots.push(node.contentDocument);
+              } catch {
+              }
+            }
+            if (roots.length >= 40) break;
+          }
+        }
+        const queryAll = selector => [...new Set(roots.flatMap(root => [...root.querySelectorAll(selector)]))];
+        const nodes = queryAll(
           'textarea,input,[contenteditable="true"],[role="textbox"],.monaco-editor,.CodeMirror,.cm-editor,[data-language]'
-        )];
+        );
         const editors = nodes.map(node => ({
           tag: node.tagName.toLowerCase(),
           type: clean(node.getAttribute('type')),
@@ -511,13 +526,14 @@ export class QureoLectureBrowser {
           className: clean(typeof node.className === 'string' ? node.className : ''),
           language: clean(node.getAttribute('data-language') || node.getAttribute('data-mode') || node.getAttribute('lang')),
           name: clean(node.getAttribute('name')),
+          contextUrl: clean((node.ownerDocument?.defaultView?.location?.href) || location.href),
           hasValue: typeof node.value === 'string' ? node.value.trim().length > 0 : Boolean(node.textContent?.trim()),
           valueLength: typeof node.value === 'string' ? node.value.length : (node.textContent || '').trim().length
         }));
-        const buttons = [...document.querySelectorAll('button,[role="button"]')]
+        const buttons = queryAll('button,[role="button"]')
           .map(node => clean(node.innerText || node.getAttribute('aria-label') || node.getAttribute('title')))
           .filter(Boolean).slice(0, 80);
-        const headings = [...document.querySelectorAll('h1,h2,h3,[role="heading"]')]
+        const headings = queryAll('h1,h2,h3,[role="heading"]')
           .map(node => clean(node.innerText || node.textContent)).filter(Boolean).slice(0, 60);
         const body = clean(document.body?.innerText || '').slice(0, 12000);
         const controls = (body + ' ' + buttons.join(' ')).toLowerCase();
@@ -563,7 +579,15 @@ export class QureoLectureBrowser {
         }
       }
 
-      return { page, apiResponses, apiRequestCount: this.apiObservations.size, pageIdle, blockedMutationCount };
+      const apiRequests = [...this.apiObservations.values()].slice(0, 100).map(observation => ({
+        path: observation.path,
+        method: observation.method,
+        status: observation.status,
+        mimeType: observation.mimeType,
+        finished: observation.finished
+      }));
+
+      return { page, apiResponses, apiRequests, apiRequestCount: this.apiObservations.size, pageIdle, blockedMutationCount };
     } finally {
       await this.cdp.send('Fetch.disable', {}, this.sessionId).catch(() => {});
       removePauseListener();
