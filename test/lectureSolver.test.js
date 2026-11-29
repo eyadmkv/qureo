@@ -297,7 +297,7 @@ test('uses unambiguous teacher praise in after_talks as the correct choice signa
 
 test('uses a talk-ID choice record only when its stored option ID matches live QUREO choices', () => {
   const talk = {
-    id: '51100102021',
+    id: '51100102022',
     type: 'choice_question',
     body: {
       choices: [
@@ -320,15 +320,12 @@ test('uses a talk-ID choice record only when its stored option ID matches live Q
     kind: 'choice',
     choice_id: 9999
   });
-  assert.equal(stale.source, 'Python lesson practice choice (first available option)');
-  assert.deepEqual(stale.payload, {
-    value: { choice_question: { value: 'أول اختيار' } }
-  });
+  assert.equal(stale.payload, undefined);
 });
 
 test('maps talk-archive text to one exact live choice label', () => {
   const talk = {
-    id: '51100104004',
+    id: '51100104005',
     type: 'choice_question',
     body: {
       choices: [
@@ -359,10 +356,7 @@ test('maps talk-archive text to one exact live choice label', () => {
     kind: 'code',
     value: 'المحرر'
   });
-  assert.equal(ambiguous.source, 'Python lesson practice choice (first available option)');
-  assert.deepEqual(ambiguous.payload, {
-    value: { choice_question: { value: 'المحرر' } }
-  });
+  assert.equal(ambiguous.payload, undefined);
 });
 
 test('matches a Python guide answer only when the exercise prompt is specific and unambiguous', () => {
