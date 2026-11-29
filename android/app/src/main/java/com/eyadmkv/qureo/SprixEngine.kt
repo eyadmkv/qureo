@@ -245,7 +245,7 @@ class SprixSolver(
                     if (dryRun) onProgress("Would complete review ${item.id}.")
                     else {
                         val completion = api.completeReview(item.id)
-                        units = confirmItem(subjectId.toString(), item, completion, units)
+                        units = confirmItem(subjectId.toString(), item, completion)
                         onProgress("SPRIX confirmed review ${item.id} as complete.")
                     }
                 }
@@ -289,7 +289,7 @@ class SprixSolver(
                                 ". Stopped before the next course item."
                         )
                     }
-                    units = confirmItem(subjectId.toString(), item, submitted, units)
+                    units = confirmItem(subjectId.toString(), item, submitted)
                     onProgress("SPRIX confirmed test ${item.id} passed.")
                 }
                 "chapter" -> {
@@ -392,8 +392,7 @@ class SprixSolver(
     private suspend fun confirmItem(
         subjectId: String,
         item: SprixCourseItem,
-        completionResponse: JSONObject,
-        original: JSONArray
+        completionResponse: JSONObject
     ): JSONArray {
         val data = completionResponse.optJSONObject("data")
         val explicitCompletion = data?.optBoolean("is_completed") == true ||
