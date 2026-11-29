@@ -170,7 +170,7 @@ export function buildPythonTalkAnswer(talk, guideAnswers = []) {
       if (value !== null) {
         return {
           required: true,
-          source: 'q u r e o model flag',
+          source: 'QUREO model flag',
           payload: { value: { choice_question: { value } } }
         };
       }
