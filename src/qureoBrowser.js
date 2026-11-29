@@ -251,9 +251,9 @@ export function buildRunCodeReadinessScript(prompt) {
   const script = String.raw`(() => {
     const normalize = value => String(value || '')
       .normalize('NFKC')
-      .replace(/[\\u200b-\\u200f\\u202a-\\u202e\\u2066-\\u2069\\ufeff]/gu, '')
+      .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/gu, '')
       .replace(/[ًٌٍَُِّْـ]/gu, '')
-      .replace(/\\s+/gu, '')
+      .replace(/\s+/gu, '')
       .toLocaleLowerCase('ar');
     const needle = normalize(__PROMPT__);
     const runLabels = [

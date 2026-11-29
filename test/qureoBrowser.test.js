@@ -188,8 +188,9 @@ test('waits for the exact exercise prompt and visible Run code control', () => {
   assert.match(script, /انقر على/u);
   assert.match(script, /تشغيل الكود/u);
   assert.match(script, /promptVisible && runButtonVisible/u);
+  assert.ok(script.includes('replace(/\\s+/gu'));
   assert.match(script, /frameReady/u);
-  assert.doesNotMatch(script, /target\\.click\\(\\)/u);
+  assert.doesNotMatch(script, /target\.click\(\)/u);
   assert.doesNotMatch(script, /__PROMPT__/u);
   assert.doesNotThrow(() => new Function(script));
 });
