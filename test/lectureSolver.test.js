@@ -735,6 +735,39 @@ test('skips the run-only Python exercise when QUREO already exposes its executio
   assert.equal(calls.some(call => call.path.endsWith('/lecture-talks/51100104017')), false);
 });
 
+test('does not accept an unrelated successful QUREO write as a Run code result', async () => {
+  const { client, calls } = createClient({
+    talks: [{
+      id: '51100104017',
+      type: 'try',
+      body: {
+        question: { text: 'ابحث عن الأخطاء في البرنامج' },
+        codes: [{ lang: 'python' }]
+      }
+    }]
+  });
+  const lectureBrowser = {
+    async runCodeExercise() {
+      return {
+        clicked: true,
+        successfulWrites: [{
+          method: 'PUT',
+          path: '/api/study/students/lectures/7001',
+          status: 200
+        }]
+      };
+    }
+  };
+
+  await assert.rejects(
+    solvePythonLecture(client, chapterId, { id: lectureId }, { lectureBrowser }),
+    /neither a successful execution request nor a saved execution signal/u
+  );
+  assert.equal(calls.some(call => call.path.endsWith('/lecture-talks/51100104017')), false);
+  assert.equal(calls.some(call => call.path.endsWith('/lecture-talks/83')), false);
+  assert.equal(calls.some(call => call.path.endsWith('/lectures/' + lectureId + '/complete')), false);
+});
+
 test('stops at an exercise with no confident answer instead of submitting placeholders', async () => {
   const { client, calls } = createClient({
     talks: [
