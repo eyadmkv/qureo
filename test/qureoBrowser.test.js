@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildLectureCompletionScript, toCdpCookie, waitForApiIdle } from '../src/qureoBrowser.js';
+import { buildLectureCompletionScript, isCodeEditorDescriptor, toCdpCookie, waitForApiIdle } from '../src/qureoBrowser.js';
 
 test('maps host-only session cookies to an exact HTTPS URL', () => {
   const result = toCdpCookie({
@@ -43,6 +43,13 @@ test('maps domain cookies and converts expiry to CDP seconds', () => {
   assert.equal(result.sameSite, 'Lax');
   assert.equal(result.expires, expires / 1000);
   assert.equal('url' in result, false);
+});
+
+test('recognizes Python editors through language metadata and Arabic labels', () => {
+  assert.equal(isCodeEditorDescriptor({ tag: 'textarea', language: 'python' }), true);
+  assert.equal(isCodeEditorDescriptor({ tag: 'textarea', label: 'محرر بايثون' }), true);
+  assert.equal(isCodeEditorDescriptor({ tag: 'div', className: 'cm-editor' }), true);
+  assert.equal(isCodeEditorDescriptor({ tag: 'input', type: 'email', label: 'البريد الإلكتروني' }), false);
 });
 
 test('builds a same-origin lesson completion request for the browser page', () => {
