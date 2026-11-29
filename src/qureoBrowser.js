@@ -50,7 +50,21 @@ export function toCdpCookie(cookie) {
   return result;
 }
 
+export function buildQureoLessonNavigationUrls(lectureUrl, contentId = '') {
+  const lesson = new URL(lectureUrl);
+  if (lesson.protocol !== 'https:' || lesson.origin !== COURSE_ORIGIN ||
+      !lesson.pathname.startsWith('/chapter/') || !lesson.pathname.includes('/lecture/')) {
+    throw new Error('Refusing to build navigation URLs for an unexpected QUREO lesson.');
+  }
 
+  const course = String(contentId || '').trim();
+  if (!course) return { courseHomeUrl: null, lessonUrl: lesson.href };
+
+  const home = new URL('/', COURSE_ORIGIN);
+  home.searchParams.set('content_id', course);
+  lesson.searchParams.set('content_id', course);
+  return { courseHomeUrl: home.href, lessonUrl: lesson.href };
+}
 
 export function isQureoIframeTarget(targetInfo = {}) {
   if (targetInfo.type !== 'iframe') return false;
@@ -465,9 +479,10 @@ export async function waitForApiIdle({
 }
 
 export class QureoLectureBrowser {
-  constructor(client, { onProgress = () => {} } = {}) {
+  constructor(client, { onProgress = () => {}, contentId = null } = {}) {
     this.client = client;
     this.onProgress = onProgress;
+    this.contentId = String(contentId || '').trim();
     this.child = null;
     this.profileDir = null;
     this.cdp = null;
@@ -638,6 +653,33 @@ export class QureoLectureBrowser {
     return result.result?.value;
   }
 
+  async navigateToLesson(lessonId, lectureUrl) {
+    const { courseHomeUrl, lessonUrl } = buildQureoLessonNavigationUrls(lectureUrl, this.contentId);
+
+    if (courseHomeUrl) {
+      this.onProgress('  lesson ' + lessonId + ': initializing QUREO course context');
+      const homeLoaded = this.cdp.waitForEvent('Page.loadEventFired', this.sessionId, 30000);
+      const homeNavigation = await this.cdp.send('Page.navigate', { url: courseHomeUrl }, this.sessionId);
+      if (homeNavigation.errorText) {
+        throw new Error('QUREO course initialization failed: ' + homeNavigation.errorText);
+      }
+      await homeLoaded;
+      this.lastApiActivity = Date.now();
+      const homeIdle = await this.waitForApiIdle(900, 18000);
+      if (!homeIdle) {
+        this.onProgress('  lesson ' + lessonId + ': course context requests did not fully settle');
+      }
+      await sleep(400);
+    }
+
+    const loaded = this.cdp.waitForEvent('Page.loadEventFired', this.sessionId, 30000);
+    const navigation = await this.cdp.send('Page.navigate', { url: lessonUrl }, this.sessionId);
+    if (navigation.errorText) throw new Error('QUREO lesson navigation failed: ' + navigation.errorText);
+    await loaded;
+    this.lastApiActivity = Date.now();
+    return { courseHomeUrl, lessonUrl };
+  }
+
   async inspectLecture(lessonId, lectureUrl) {
     await this.start();
 
@@ -667,11 +709,7 @@ export class QureoLectureBrowser {
       }, this.sessionId);
 
       this.onProgress(`  lesson ${lessonId}: opening the live lesson in read-only audit mode`);
-      const loaded = this.cdp.waitForEvent('Page.loadEventFired', this.sessionId, 30000);
-      const navigation = await this.cdp.send('Page.navigate', { url: parsed.href }, this.sessionId);
-      if (navigation.errorText) throw new Error(`QUREO lesson navigation failed: ${navigation.errorText}`);
-      await loaded;
-      this.lastApiActivity = Date.now();
+      await this.navigateToLesson(lessonId, parsed.href);
       const pageIdle = await this.waitForApiIdle(900, 18000);
       if (!pageIdle) {
         this.onProgress(`  lesson ${lessonId}: page API requests did not fully settle; exercise state may remain unverified`);
@@ -862,12 +900,7 @@ export class QureoLectureBrowser {
       }, this.sessionId)
     ];
     await this.cdp.send('Log.enable', {}, this.sessionId).catch(() => {});
-    const loaded = this.cdp.waitForEvent('Page.loadEventFired', this.sessionId, 30000);
-    const navigation = await this.cdp.send('Page.navigate', { url: parsed.href }, this.sessionId);
-    if (navigation.errorText) throw new Error('QUREO lesson navigation failed: ' + navigation.errorText);
-    await loaded;
-
-    this.lastApiActivity = Date.now();
+    await this.navigateToLesson(lessonId, parsed.href);
     const pageIdle = await this.waitForApiIdle(900, 18000);
     const uiReady = await this.evaluate(`(async () => {
       const roots = [document];
@@ -1154,11 +1187,7 @@ export class QureoLectureBrowser {
     }
 
     this.onProgress(`  lesson ${lessonId}: opening the lesson in a hidden Chrome session to initialize QUREO`);
-    const loaded = this.cdp.waitForEvent('Page.loadEventFired', this.sessionId, 30000);
-    const navigation = await this.cdp.send('Page.navigate', { url: parsed.href }, this.sessionId);
-    if (navigation.errorText) throw new Error(`QUREO lesson navigation failed: ${navigation.errorText}`);
-    await loaded;
-    this.lastApiActivity = Date.now();
+    await this.navigateToLesson(lessonId, parsed.href);
     const pageIdle = await this.waitForApiIdle();
     if (!pageIdle) {
       this.onProgress(`  lesson ${lessonId}: page API activity did not fully settle; continuing with bounded completion checks`);
