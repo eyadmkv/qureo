@@ -19,7 +19,7 @@ assert.ok(verifiedUser && typeof verifiedUser === 'object', 'Portal user-info re
 const student = await client.json('/students/me');
 assert.ok(student && typeof student === 'object', 'Learning API student response was invalid.');
 
-const browser = new QureoLectureBrowser(client);
+const browser = new QureoLectureBrowser(client, { contentId: 'python_short_ar' });
 let audit;
 try {
   audit = await browser.inspectLecture(
