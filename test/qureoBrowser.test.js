@@ -1,7 +1,7 @@
 import test from 'node:test';
 import { QureoHttpClient } from '../src/http.js';
 import assert from 'node:assert/strict';
-import { buildLectureCompletionScript, buildRunCodeClickScript, isCodeEditorDescriptor, isQureoIframeTarget, toCdpCookie, waitForApiIdle } from '../src/qureoBrowser.js';
+import { buildLectureCompletionScript, buildQureoLessonNavigationUrls, buildRunCodeClickScript, isCodeEditorDescriptor, isQureoIframeTarget, toCdpCookie, waitForApiIdle } from '../src/qureoBrowser.js';
 
 test('maps host-only session cookies to an exact HTTPS URL', () => {
   const result = toCdpCookie({
@@ -138,6 +138,35 @@ test('returns false when API activity never becomes idle before timeout', async 
   assert.equal(currentTime, 250);
 });
 
+
+test('bootstraps the selected course before opening a QUREO lesson route', () => {
+  const urls = buildQureoLessonNavigationUrls(
+    'https://me-tp.qureo.education/chapter/511001/lecture/511001040',
+    'python_short_ar'
+  );
+
+  assert.equal(urls.courseHomeUrl, 'https://me-tp.qureo.education/?content_id=python_short_ar');
+  assert.equal(
+    urls.lessonUrl,
+    'https://me-tp.qureo.education/chapter/511001/lecture/511001040?content_id=python_short_ar'
+  );
+});
+
+test('does not add a course query when no course context is supplied', () => {
+  const urls = buildQureoLessonNavigationUrls(
+    'https://me-tp.qureo.education/chapter/511001/lecture/511001040'
+  );
+
+  assert.equal(urls.courseHomeUrl, null);
+  assert.equal(urls.lessonUrl, 'https://me-tp.qureo.education/chapter/511001/lecture/511001040');
+});
+
+test('rejects lesson navigation URLs outside the QUREO learning host', () => {
+  assert.throws(() =>
+    buildQureoLessonNavigationUrls('https://example.com/chapter/1/lecture/2', 'python_short_ar'),
+    /unexpected QUREO lesson/u
+  );
+});
 
 test('builds a scoped Run code click script for the exact Python exercise prompt', () => {
   const prompt = 'ابحث عن الأخطاء في البرنامج. إذا وجدت خطأً، فاضغط على "تشغيل الكود".';
