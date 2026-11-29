@@ -102,7 +102,7 @@ test('adds the exact built-in Python lesson answer without replacing an existing
   assert.equal(result.answerCount, 2);
   assert.deepEqual(result.chapters['511001'].talks['51100105006'], {
     kind: 'code',
-    value: '#This is a practice memo\\nprint("Good morning")\\nprint("Hello")\\nprint("Good evening")'
+    value: '#This is a practice memo\nprint("Good morning")\nprint("Hello")\nprint("Good evening")'
   });
 
   const withExistingAnswer = mergeBuiltInPythonLessonTalkAnswers({
