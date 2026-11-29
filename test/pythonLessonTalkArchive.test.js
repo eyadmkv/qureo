@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parsePythonLessonTalkArchive } from '../src/pythonLessonTalkArchive.js';
+import {
+  mergeBuiltInPythonLessonTalkAnswers,
+  parsePythonLessonTalkArchive
+} from '../src/pythonLessonTalkArchive.js';
 
 test('loads talk answers by chapter and exact talk ID', () => {
   const result = parsePythonLessonTalkArchive({
@@ -75,4 +78,48 @@ test('ignores malformed and unsupported talk records', () => {
     kind: 'choice',
     choice_id: 511002010011
   });
+});
+
+
+test('adds the exact built-in Python lesson answer without replacing an existing talk record', () => {
+  const archive = {
+    chapterCount: 1,
+    answerCount: 1,
+    kinds: { choice: 1, code: 0, partial: 0 },
+    chapters: {
+      '511001': {
+        name: 'Introduction',
+        talks: {
+          '51100101008': { kind: 'choice', choice_id: 1 }
+        }
+      }
+    }
+  };
+
+  const result = mergeBuiltInPythonLessonTalkAnswers(archive);
+
+  assert.equal(result.chapterCount, 1);
+  assert.equal(result.answerCount, 2);
+  assert.deepEqual(result.chapters['511001'].talks['51100105006'], {
+    kind: 'code',
+    value: '#This is a practice memo\\nprint("Good morning")\\nprint("Hello")\\nprint("Good evening")'
+  });
+
+  const withExistingAnswer = mergeBuiltInPythonLessonTalkAnswers({
+    ...archive,
+    answerCount: 2,
+    kinds: { choice: 1, code: 1, partial: 0 },
+    chapters: {
+      ...archive.chapters,
+      '511001': {
+        ...archive.chapters['511001'],
+        talks: {
+          ...archive.chapters['511001'].talks,
+          '51100105006': { kind: 'code', value: 'existing source answer' }
+        }
+      }
+    }
+  });
+  assert.equal(withExistingAnswer.chapters['511001'].talks['51100105006'].value, 'existing source answer');
+  assert.equal(withExistingAnswer.answerCount, 2);
 });
