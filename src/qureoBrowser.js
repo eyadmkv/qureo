@@ -578,7 +578,8 @@ export class QureoLectureBrowser {
     const onRequest = params => {
       try {
         const url = new URL(params.request.url);
-        if (url.origin !== COURSE_ORIGIN || !url.pathname.startsWith('/api/')) return;
+        if (url.origin !== COURSE_ORIGIN ||
+            (!url.pathname.startsWith('/api/') && url.pathname !== '/oauth2/userinfo')) return;
         this.inFlightApi.add(params.requestId);
         this.apiObservations.set(params.requestId, {
           path: url.pathname,
@@ -838,13 +839,21 @@ export class QureoLectureBrowser {
       }, this.sessionId),
       this.cdp.on('Network.loadingFailed', params => {
         pushDiagnostic(failedResources, {
+          url: cleanDiagnosticUrl(this.apiObservations.get(params.requestId)?.path || ''),
           error: String(params.errorText || '').slice(0, 240),
           type: String(params.type || '')
         });
       }, this.sessionId),
       this.cdp.on('Network.responseReceived', params => {
         const response = params.response || {};
-        if (!String(response.url || '').includes('/api/')) return;
+        let responseUrl;
+        try {
+          responseUrl = new URL(response.url);
+        } catch {
+          return;
+        }
+        if (responseUrl.origin !== COURSE_ORIGIN ||
+            (!responseUrl.pathname.startsWith('/api/') && responseUrl.pathname !== '/oauth2/userinfo')) return;
         pushDiagnostic(apiResponses, {
           url: cleanDiagnosticUrl(response.url),
           status: Number(response.status || 0),
