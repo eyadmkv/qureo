@@ -172,6 +172,62 @@ test('uses a unique explicitly correct choice and never auto-selects surveys', (
   assert.match(survey.reason, /learner-selected/u);
 });
 
+test('selects the first option for a three-option practice choice without grading metadata', () => {
+  const result = buildPythonTalkAnswer({
+    id: '3-practice',
+    type: 'choice_question',
+    body: {
+      choices: [
+        { id: 301, value: 'first' },
+        { id: 302, value: 'second' },
+        { id: 303, value: 'third' }
+      ]
+    }
+  });
+
+  assert.equal(result.source, 'Python lesson practice choice (first available option)');
+  assert.deepEqual(result.payload, {
+    value: { choice_question: { value: 'first' } }
+  });
+});
+
+test('keeps the three-option fallback disabled when grading flags or feedback exist', () => {
+  const graded = buildPythonTalkAnswer({
+    id: '3-graded',
+    type: 'choice_question',
+    body: {
+      choices: [
+        { id: 311, value: 'first', correct: false },
+        { id: 312, value: 'second', correct: false },
+        { id: 313, value: 'third', correct: false }
+      ]
+    }
+  });
+  assert.equal(graded.payload, undefined);
+
+  const feedback = buildPythonTalkAnswer({
+    id: '3-feedback',
+    type: 'choice_question',
+    body: {
+      choices: [
+        { id: 321, value: 'first', after_talks: [{ body: { text: 'Try again.' } }] },
+        { id: 322, value: 'second' },
+        { id: 323, value: 'third' }
+      ]
+    }
+  });
+  assert.equal(feedback.payload, undefined);
+
+  const twoOptions = buildPythonTalkAnswer({
+    id: '2-options',
+    type: 'choice_question',
+    body: {
+      choices: [{ id: 331, value: 'first' }, { id: 332, value: 'second' }]
+    }
+  });
+  assert.equal(twoOptions.payload, undefined);
+});
+
 test('uses unambiguous teacher praise in after_talks as the correct choice signal', () => {
   const result = buildPythonTalkAnswer({
     id: '4a',
@@ -361,6 +417,31 @@ test('submits ordered Python exercises and refreshes saved state before moving t
   assert.deepEqual(calls.find(call => call.path.endsWith('/lecture-talks/32')).body, {
     value: { choice_question: { value: 'right' } }
   });
+});
+
+test('submits the first option for an ungraded three-option lesson exercise', async () => {
+  const { client, calls } = createClient({
+    talks: [{
+      id: '35',
+      type: 'choice_question',
+      body: {
+        choices: [
+          { id: 3501, value: 'first' },
+          { id: 3502, value: 'second' },
+          { id: 3503, value: 'third' }
+        ]
+      }
+    }]
+  });
+
+  const result = await solvePythonLecture(client, chapterId, { id: lectureId });
+
+  assert.equal(result.solved, 1);
+  assert.deepEqual(
+    calls.find(call => call.path.endsWith('/lecture-talks/35')).body,
+    { value: { choice_question: { value: 'first' } } }
+  );
+  assert.equal(calls.at(-1).path, '/api/study/students/lectures/' + lectureId + '/complete');
 });
 
 test('stops immediately when QUREO rejects an exercise and leaves later tasks untouched', async () => {
