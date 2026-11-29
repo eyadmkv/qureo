@@ -310,6 +310,10 @@ const UNGRADED_PYTHON_CHOICE_TALK_IDS = new Set([
   '51100104004'
 ]);
 
+const RUN_ONLY_PYTHON_TALK_IDS = new Set([
+  '51100104017'
+]);
+
 function ungradedPythonChoiceAnswer(talk, choices) {
   const talkId = String(talk?.id ?? talk?.talk_id ?? talk?.lecture_talk_id ?? '');
   if (!UNGRADED_PYTHON_CHOICE_TALK_IDS.has(talkId)) return null;
@@ -587,6 +591,31 @@ function explicitCorrectState(value) {
   return null;
 }
 
+
+
+function hasExecutionSignal(value, seen = new Set()) {
+  if (!value || typeof value !== 'object' || seen.has(value)) return false;
+  seen.add(value);
+  if (Array.isArray(value)) return value.some(item => hasExecutionSignal(item, seen));
+
+  const flags = [
+    'executed', 'is_executed', 'ran', 'has_run', 'is_run', 'execution_completed'
+  ];
+  for (const key of flags) {
+    if (value[key] === true || value[key] === 1) return true;
+  }
+  if (value.executed_at || value.run_at || value.last_run_at) return true;
+
+  for (const key of ['execution_status', 'run_status', 'status', 'state']) {
+    const status = String(value[key] ?? '').trim().toLowerCase().replace(/[\\s-]+/gu, '_');
+    if (['executed', 'ran', 'run', 'passed', 'completed', 'complete', 'success'].includes(status)) {
+      return true;
+    }
+  }
+
+  return Object.values(value).some(child => hasExecutionSignal(child, seen));
+}
+
 function taskTitle(talk, id) {
   const body = talkBody(talk);
   return firstText([
@@ -646,6 +675,7 @@ export async function solvePythonLecture(client, chapterId, lesson, {
   guideAnswers = [],
   talkAnswers = {},
   dryRun = false,
+  lectureBrowser = null,
   onProgress = () => {}
 } = {}) {
   const lessonId = String(lesson?.id ?? lesson?.lecture_id ?? '');
@@ -710,8 +740,50 @@ export async function solvePythonLecture(client, chapterId, lesson, {
     required++;
 
     const title = taskTitle(talk, id);
+    const currentRow = studentTalkRow(studentPayload, id);
     if (!result.payload) {
       const prompt = talkQuestion(talk);
+      if (!dryRun && RUN_ONLY_PYTHON_TALK_IDS.has(id)) {
+        if (hasExecutionSignal(currentRow) || explicitCorrectState(currentRow) === true) {
+          alreadyAnswered++;
+          onProgress('    exercise ' + id + ': already executed');
+          continue;
+        }
+        if (!lectureBrowser || typeof lectureBrowser.runCodeExercise !== 'function') {
+          throw new Error(
+            'Exercise ' + id + ' requires the QUREO Run code button. ' +
+            'Automatic browser execution is unavailable; install Chrome or Edge and retry.'
+          );
+        }
+
+        onProgress('    exercise ' + id + ': running the existing starter code through QUREO');
+        const runResult = await lectureBrowser.runCodeExercise(lessonId, referer, {
+          talkId: id,
+          prompt
+        });
+        if (!runResult?.clicked) {
+          throw new Error('QUREO did not confirm the Run code action for exercise ' + id + '.');
+        }
+
+        studentPayload = await requestLectureApi(client, studentPath, { referer });
+        const refreshedRow = studentTalkRow(studentPayload, id);
+        const executionConfirmed = hasExecutionSignal(refreshedRow) ||
+          explicitCorrectState(refreshedRow) === true;
+        const requestConfirmed = Array.isArray(runResult.successfulWrites) &&
+          runResult.successfulWrites.length > 0;
+        if (!executionConfirmed && !requestConfirmed) {
+          throw new Error(
+            'The Run code button was clicked for exercise ' + id +
+            ', but QUREO exposed neither a successful execution request nor a saved execution signal. ' +
+            'The next exercise was not attempted.'
+          );
+        }
+
+        solved++;
+        onProgress('    exercise ' + id + ': accepted (QUREO Run code action)');
+        continue;
+      }
+
       const promptDetail = prompt ? ' Prompt: ' + prompt.slice(0, 180) : '';
       const message = 'Lesson ' + lessonId + ', exercise ' + id + ' (' + title + '): ' +
         (result.reason || 'No reliable answer is available.') + promptDetail;
@@ -722,7 +794,6 @@ export async function solvePythonLecture(client, chapterId, lesson, {
       throw new Error(message + ' Lesson stopped here; later exercises were left untouched.');
     }
 
-    const currentRow = studentTalkRow(studentPayload, id);
     const currentState = explicitCorrectState(currentRow);
     if (currentState === false && !result.ungraded) {
       if (!dryRun) {
