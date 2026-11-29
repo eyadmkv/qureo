@@ -243,7 +243,7 @@ test('keeps arbitrary-choice submission limited to the known ungraded talk IDs',
   });
   assert.equal(otherThreeOptionChoice.payload, undefined);
 
-  const explicitlyGraded = buildPythonTalkAnswer({
+  const optionFlags = buildPythonTalkAnswer({
     id: '51100101008',
     type: 'choice_question',
     body: {
@@ -254,7 +254,10 @@ test('keeps arbitrary-choice submission limited to the known ungraded talk IDs',
       ]
     }
   });
-  assert.equal(explicitlyGraded.payload, undefined);
+  assert.equal(optionFlags.source, 'Python lesson practice choice (first available option)');
+  assert.deepEqual(optionFlags.payload, {
+    value: { choice_question: { value: 'first' } }
+  });
 
   const feedback = buildPythonTalkAnswer({
     id: '51100101008',
@@ -267,7 +270,10 @@ test('keeps arbitrary-choice submission limited to the known ungraded talk IDs',
       ]
     }
   });
-  assert.equal(feedback.payload, undefined);
+  assert.equal(feedback.source, 'Python lesson practice choice (first available option)');
+  assert.deepEqual(feedback.payload, {
+    value: { choice_question: { value: 'first' } }
+  });
 });
 
 test('uses unambiguous teacher praise in after_talks as the correct choice signal', () => {
@@ -475,9 +481,9 @@ test('submits the first option when QUREO nests an ungraded lesson choice under 
       body: {
         question: {
           choices: [
-            { id: 3501, value: 'first' },
-            { id: 3502, value: 'second' },
-            { id: 3503, value: 'third' }
+            { id: 3501, value: 'first', correct: false, after_talks: [{ body: { text: 'Practice response' } }] },
+            { id: 3502, value: 'second', correct: false, after_talks: [] },
+            { id: 3503, value: 'third', correct: false, after_talks: [] }
           ]
         }
       }
