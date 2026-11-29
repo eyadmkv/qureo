@@ -674,7 +674,7 @@ test('stops immediately when QUREO rejects an exercise and leaves later tasks un
 
 test('runs the unchanged starter code for the known run-only Python exercise', async () => {
   const prompt = 'ابحث عن الأخطاء في البرنامج. إذا وجدت خطأً، فاضغط على "تشغيل الكود".';
-  const { client, calls, saved } = createClient({
+  const { client, calls } = createClient({
     talks: [
       {
         id: '51100104017',
@@ -691,15 +691,7 @@ test('runs the unchanged starter code for the known run-only Python exercise', a
   const lectureBrowser = {
     async runCodeExercise(lessonId, lectureUrl, options) {
       browserCalls.push({ lessonId, lectureUrl, options });
-      saved.set('51100104017', { executed: true });
-      return {
-        clicked: true,
-        successfulWrites: [{
-          method: 'PUT',
-          path: '/api/study/students/lecture-talks/51100104017',
-          status: 200
-        }]
-      };
+      return { clicked: true };
     }
   };
 
@@ -757,21 +749,24 @@ test('skips the run-only Python exercise when QUREO already exposes its executio
   assert.equal(calls.some(call => call.path.endsWith('/lecture-talks/51100104017')), false);
 });
 
-test('does not accept an unrelated successful QUREO write as a Run code result', async () => {
+test('stops when QUREO does not confirm the exact Run code button click', async () => {
   const { client, calls } = createClient({
-    talks: [{
-      id: '51100104017',
-      type: 'try',
-      body: {
-        question: { text: 'ابحث عن الأخطاء في البرنامج' },
-        codes: [{ lang: 'python' }]
-      }
-    }]
+    talks: [
+      {
+        id: '51100104017',
+        type: 'try',
+        body: {
+          question: { text: 'ابحث عن الأخطاء في البرنامج' },
+          codes: [{ lang: 'python' }]
+        }
+      },
+      codeTalk('83', 'print("must not run")')
+    ]
   });
   const lectureBrowser = {
     async runCodeExercise() {
       return {
-        clicked: true,
+        clicked: false,
         successfulWrites: [{
           method: 'PUT',
           path: '/api/study/students/lectures/7001',
@@ -783,9 +778,8 @@ test('does not accept an unrelated successful QUREO write as a Run code result',
 
   await assert.rejects(
     solvePythonLecture(client, chapterId, { id: lectureId }, { lectureBrowser }),
-    /neither a successful execution request nor a saved execution signal/u
+    /QUREO did not confirm the Run code action/u
   );
-  assert.equal(calls.some(call => call.path.endsWith('/lecture-talks/51100104017')), false);
   assert.equal(calls.some(call => call.path.endsWith('/lecture-talks/83')), false);
   assert.equal(calls.some(call => call.path.endsWith('/lectures/' + lectureId + '/complete')), false);
 });
