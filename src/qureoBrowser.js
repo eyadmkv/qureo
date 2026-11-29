@@ -7,7 +7,7 @@ const COURSE_ORIGIN = 'https://me-tp.qureo.education';
 const USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36';
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-const CODE_EDITOR_METADATA = /(?:monaco|codemirror|cm-editor|ace_editor|code[\\s_-]*editor|(?:^|[\\s_-])code(?:$|[\\s_-])|javascript|python(?:3)?|pyodide|program(?:ming)?|كود|بايثون)/iu;
+const CODE_EDITOR_METADATA = /(?:monaco|codemirror|cm-editor|ace_editor|code[\s_-]*editor|(?:^|[\s_-])code(?:$|[\s_-])|javascript|python(?:3)?|pyodide|program(?:ming)?|كود|بايثون)/iu;
 
 export function isCodeEditorDescriptor(editor = {}) {
   const language = String(editor.language || '').trim().toLowerCase();
@@ -527,7 +527,6 @@ export class QureoLectureBrowser {
           readyState: document.readyState,
           headings,
           buttons,
-          editors,
           editors,
           visibleTextLength: body.length,
           hasRunControl: ['run', 'execute', 'تشغيل', 'تنفيذ'].some(word => controls.includes(word)),
