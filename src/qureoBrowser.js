@@ -56,9 +56,9 @@ export function buildRunCodeClickScript(prompt, talkId) {
   const script = String.raw`(() => {
     const normalize = value => String(value || '')
       .normalize('NFKC')
-      .replace(/[\\u200b-\\u200f\\u202a-\\u202e\\u2066-\\u2069\\ufeff]/gu, '')
+      .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/gu, '')
       .replace(/[ًٌٍَُِّْـ]/gu, '')
-      .replace(/\\s+/gu, '')
+      .replace(/\s+/gu, '')
       .toLocaleLowerCase('ar');
     const needle = normalize(__PROMPT__);
     const runLabels = [normalize('تشغيل الكود'), normalize('run code')];
@@ -90,7 +90,7 @@ export function buildRunCodeClickScript(prompt, talkId) {
       }
     }
 
-    const nodeText = node => String(node.innerText || node.textContent || '').replace(/\\s+/gu, ' ').trim();
+    const nodeText = node => String(node.innerText || node.textContent || '').replace(/\s+/gu, ' ').trim();
     const visible = node => {
       const rect = node.getBoundingClientRect?.();
       const style = node.ownerDocument?.defaultView?.getComputedStyle(node);
