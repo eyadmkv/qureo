@@ -802,6 +802,56 @@ program.command('lessons <chapterId>')
     if (!lessons.length) outputJson(raw);
   }));
 
+program.command('lecture <lessonId>')
+  .description('Inspect a lesson and its interactive exercise metadata without changing progress')
+  .action(async lessonId => withClient(async client => {
+    const payload = await client.json('/lectures/' + encodeURIComponent(lessonId));
+    const lecture = payload?.lecture || payload?.data?.lecture || payload;
+    const talks = Array.isArray(lecture?.talks) ? lecture.talks
+      : Array.isArray(payload?.talks) ? payload.talks
+        : Array.isArray(payload?.data?.talks) ? payload.data.talks : [];
+    if (!talks.length) {
+      console.log('QUREO returned no talks array for lesson ' + lessonId + '.');
+      outputJson({ lecture_id: lecture?.id ?? lessonId, available_keys: Object.keys(lecture || {}) });
+      return;
+    }
+
+    console.log('Lesson: ' + (lecture.title || lecture.name || lessonId) + ' | ' + lessonId);
+    console.log('Exercises: ' + talks.length);
+    for (const [index, talk] of talks.entries()) {
+      const body = talk?.body && typeof talk.body === 'object' ? talk.body : {};
+      const question = body.question || talk?.question || {};
+      const codes = Array.isArray(body.codes) ? body.codes : [];
+      const prompt = [
+        question.text, question.content, question.prompt, body.prompt,
+        talk?.question_text, talk?.prompt, talk?.content, talk?.text
+      ].find(value => typeof value === 'string' && value.trim());
+      console.log('\n' + (index + 1) + '. ' + (talk.id ?? talk.talk_id ?? '?') + ' | ' + (talk.type || 'unknown'));
+      console.log('Prompt: ' + (prompt || '(not exposed)'));
+      for (const [codeIndex, code] of codes.entries()) {
+        console.log('Code ' + (codeIndex + 1) + ' | language: ' + (code.lang || code.language || 'unknown'));
+        const starter = code.code || code.starter_code || code.initial_code;
+        if (starter) console.log('Starter code:\n' + starter);
+        const model = code.model_answer || code.answer_code;
+        console.log(model ? 'Model answer:\n' + model : 'Model answer: not exposed');
+        if (Array.isArray(code.placeholders)) {
+          console.log('Placeholders:');
+          for (const placeholder of code.placeholders) {
+            console.log('  ' + (placeholder.name || '(unnamed)') + ' | model: ' +
+              (placeholder.model_answer || placeholder.alternative_code || '(not exposed)'));
+          }
+        }
+      }
+      const choices = body.choices || question.choices || talk?.choices;
+      if (Array.isArray(choices)) {
+        for (const [choiceIndex, choice] of choices.entries()) {
+          console.log('  Choice ' + (choiceIndex + 1) + ': ' +
+            (choice.text || choice.content || choice.value || choice.label || '(unlabelled)'));
+        }
+      }
+    }
+  }));
+
 program.command('progress')
   .description('Show cached QUREO course and chapter progress')
   .option('--course <id>', 'Filter by course ID')
