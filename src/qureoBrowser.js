@@ -7,6 +7,23 @@ const COURSE_ORIGIN = 'https://me-tp.qureo.education';
 const USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36';
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
+const CODE_EDITOR_METADATA = /(?:monaco|codemirror|cm-editor|ace_editor|code[\\s_-]*editor|(?:^|[\\s_-])code(?:$|[\\s_-])|javascript|python(?:3)?|pyodide|program(?:ming)?|كود|بايثون)/iu;
+
+export function isCodeEditorDescriptor(editor = {}) {
+  const language = String(editor.language || '').trim().toLowerCase();
+  if (['python', 'python3', 'py', 'javascript', 'js'].includes(language)) return true;
+  const metadata = [
+    editor.tag,
+    editor.type,
+    editor.role,
+    editor.label,
+    editor.className,
+    editor.language,
+    editor.name
+  ].join(' ');
+  return CODE_EDITOR_METADATA.test(metadata);
+}
+
 export function toCdpCookie(cookie) {
   const result = {
     name: cookie.name,
@@ -492,6 +509,8 @@ export class QureoLectureBrowser {
           role: clean(node.getAttribute('role')),
           label: clean(node.getAttribute('aria-label') || node.getAttribute('placeholder') || node.getAttribute('name')),
           className: clean(typeof node.className === 'string' ? node.className : ''),
+          language: clean(node.getAttribute('data-language') || node.getAttribute('data-mode') || node.getAttribute('lang')),
+          name: clean(node.getAttribute('name')),
           hasValue: typeof node.value === 'string' ? node.value.trim().length > 0 : Boolean(node.textContent?.trim()),
           valueLength: typeof node.value === 'string' ? node.value.length : (node.textContent || '').trim().length
         }));
@@ -501,17 +520,6 @@ export class QureoLectureBrowser {
         const headings = [...document.querySelectorAll('h1,h2,h3,[role="heading"]')]
           .map(node => clean(node.innerText || node.textContent)).filter(Boolean).slice(0, 60);
         const body = clean(document.body?.innerText || '').slice(0, 12000);
-        const codeEditors = nodes.filter(node => {
-          const attributes = [
-            typeof node.className === 'string' ? node.className : '',
-            node.getAttribute('data-language') || '',
-            node.getAttribute('aria-label') || '',
-            node.getAttribute('placeholder') || '',
-            node.getAttribute('name') || ''
-          ].join(' ').toLowerCase();
-          return ['monaco', 'codemirror', 'cm-editor', 'code', 'javascript', 'program', 'كود']
-            .some(token => attributes.includes(token));
-        });
         const controls = (body + ' ' + buttons.join(' ')).toLowerCase();
         return {
           href: location.href,
@@ -520,8 +528,7 @@ export class QureoLectureBrowser {
           headings,
           buttons,
           editors,
-          editorCount: codeEditors.length,
-          hasCodeEditor: codeEditors.length > 0,
+          editors,
           visibleTextLength: body.length,
           hasRunControl: ['run', 'execute', 'تشغيل', 'تنفيذ'].some(word => controls.includes(word)),
           hasSubmitControl: ['submit', 'check', 'done', 'إرسال', 'تحقق', 'تم'].some(word => controls.includes(word))
@@ -531,6 +538,14 @@ export class QureoLectureBrowser {
       if (!page?.href?.startsWith(COURSE_ORIGIN + '/chapter/')) {
         throw new Error('The hidden browser was redirected away from the QUREO lesson. Run qureo login to refresh the session.');
       }
+
+      page.codeEditors = (Array.isArray(page.editors) ? page.editors : [])
+        .filter(isCodeEditorDescriptor);
+      page.editorCount = page.codeEditors.length;
+      page.hasCodeEditor = page.editorCount > 0;
+      page.codeEditorLanguages = [...new Set(page.codeEditors
+        .map(editor => String(editor.language || '').trim().toLowerCase())
+        .filter(Boolean))];
 
       const apiResponses = [];
       for (const [requestId, observation] of this.apiObservations) {
