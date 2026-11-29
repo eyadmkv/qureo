@@ -438,6 +438,7 @@ function isAuthenticationError(error) {
 
 export async function verifyAccountCourses(client, user, {
   courseId = null,
+  chapterId = null,
   onProgress = () => {}
 } = {}) {
   const available = new Map();
@@ -487,11 +488,21 @@ export async function verifyAccountCourses(client, user, {
           Number(a.seq ?? a.sequence ?? 0) - Number(b.seq ?? b.sequence ?? 0)
         );
         if (!chapters.length) throw new Error('QUREO returned no chapter metadata for this course.');
+        const selectedChapters = chapterId
+          ? chapters.filter(chapter => String(chapter.id ?? chapter.chapter_id ?? '') === String(chapterId))
+          : chapters;
+        if (!selectedChapters.length) {
+          if (chapterId) {
+            onProgress('  Skipping ' + accountCourse.id + ': chapter ' + chapterId + ' is not in this course.');
+            continue;
+          }
+          throw new Error('QUREO returned no chapter metadata for this course.');
+        }
         const progressRows = asArray(progressRaw);
         const progressById = new Map(progressRows.map(row => [String(row.chapter_id), row]));
         const audited = [];
 
-        for (const chapter of chapters) {
+        for (const chapter of selectedChapters) {
           const id = String(chapter.id ?? '');
           if (!id) continue;
           const progress = progressById.get(id) || null;
@@ -687,6 +698,10 @@ export async function verifyAccountCourses(client, user, {
     }
   } finally {
     await browser.close();
+  }
+
+  if (chapterId && totals.chapters === 0) {
+    throw new Error('Chapter ' + chapterId + ' was not found in the selected account course(s). Check the chapter ID or pass --course <id>.');
   }
 
   return { courses, totals };
