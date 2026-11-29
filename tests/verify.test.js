@@ -234,6 +234,18 @@ test('recognizes an explicit full-jewel flag', () => {
   assert.equal(result.perfect, true);
 });
 
+test('does not certify a lesson from API progress alone when the page is unavailable', () => {
+  const result = analyzeLessonSnapshot({
+    lessonId: '123',
+    lecturePayload: { lecture: { id: '123', completed: true } },
+    browserSnapshot: null
+  });
+
+  assert.equal(result.status, 'unverified');
+  assert.equal(result.pageInspected, false);
+  assert.match(result.reason, /live lesson page could not be inspected/u);
+});
+
 test('keeps a completed lesson unverified when Python page APIs do not settle', () => {
   const result = analyzeLessonSnapshot({
     lessonId: '123',
