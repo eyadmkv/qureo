@@ -770,7 +770,11 @@ export async function solvePythonLecture(client, chapterId, lesson, {
         const executionConfirmed = hasExecutionSignal(refreshedRow) ||
           explicitCorrectState(refreshedRow) === true;
         const requestConfirmed = Array.isArray(runResult.successfulWrites) &&
-          runResult.successfulWrites.length > 0;
+          runResult.successfulWrites.some(write => {
+            const path = String(write?.path || '').toLowerCase();
+            return path.includes(id) ||
+              /(?:lecture-talk|execution|execut|\\/run(?:\\/|$))/iu.test(path);
+          });
         if (!executionConfirmed && !requestConfirmed) {
           throw new Error(
             'The Run code button was clicked for exercise ' + id +
