@@ -295,7 +295,7 @@ program.command('me')
 
 
 program.command('verify')
-  .description('Audit every available course and optionally repair chapters with confirmed incomplete results')
+  .description('Audit chapter assessments, every lesson exercise, saved code answers and exposed jewel state')
   .option('--dry-run', 'Audit only; never submit answers or change progress')
   .option('--course <id>', 'Audit one course instead of every available course')
   .action(async options => withClient(async (client, user) => {
@@ -303,7 +303,8 @@ program.command('verify')
       throw new Error('qureo verify requires an interactive terminal to confirm repairs. Use --dry-run for a non-interactive audit.');
     }
 
-    console.log('Inspecting all available QUREO courses...');
+    console.log('Inspecting accessible QUREO courses and opening each lesson in a hidden read-only browser session...');
+    console.log('The audit does not submit answers or complete lessons.');
     const report = await verifyAccountCourses(client, user, {
       courseId: options.course || null,
       onProgress: message => console.log(message)
@@ -312,34 +313,83 @@ program.command('verify')
     console.log('\nVerification report');
     for (const course of report.courses) {
       console.log('\n' + course.name + ' (' + course.id + ')');
+      if (!course.accessible) {
+        console.log('  UNAVAILABLE: ' + course.error);
+        console.log('  Excluded from audit totals.');
+        continue;
+      }
       console.log('  Chapters: ' + course.chapters.length);
-      console.log('  Confirmed complete: ' + course.complete);
-      console.log('  Needs repair: ' + course.repairable);
+      console.log('  Genuinely perfect: ' + course.perfect);
+      console.log('  Content complete; jewel status unverified: ' + course.complete);
+      console.log('  Assessment repairable: ' + course.repairable);
+      console.log('  Confirmed incomplete: ' + course.incomplete);
       console.log('  Unverified: ' + course.unverified);
+
       for (const chapter of course.chapters) {
-        if (chapter.status !== 'complete') {
-          console.log('  [' + chapter.status.toUpperCase() + '] ' + chapter.sequence + ' | ' + chapter.title + ' | ' + chapter.reason);
+        if (chapter.status === 'perfect') continue;
+        console.log('  [' + chapter.status.toUpperCase() + '] ' + chapter.sequence +
+          ' | ' + chapter.title + ' | ' + chapter.reason);
+        if (chapter.assessment?.total !== null && chapter.assessment?.total !== undefined) {
+          console.log('    Assessment: ' + (chapter.assessment.correct ?? '?') + '/' + chapter.assessment.total);
+        }
+        if (chapter.jewels?.available) {
+          const count = chapter.jewels.count === null ? '?' : chapter.jewels.count;
+          const maximum = chapter.jewels.maximum === null ? '?' : chapter.jewels.maximum;
+          console.log('    Jewels exposed by QUREO: ' + count + (maximum === '?' ? '' : '/' + maximum));
+        }
+        for (const lesson of chapter.lessons || []) {
+          if (lesson.status === 'complete') continue;
+          console.log('    [' + lesson.status.toUpperCase() + '] Lesson ' + lesson.id +
+            ' | ' + lesson.title + ' | ' + lesson.reason);
+          for (const exercise of lesson.exercises || []) {
+            if (exercise.status === 'complete') continue;
+            console.log('      [' + exercise.status.toUpperCase() + '] ' +
+              (exercise.code ? 'Code exercise ' : 'Exercise ') + exercise.id +
+              ' | ' + exercise.title +
+              (exercise.issue === 'blank_saved_solution' ? ' | saved solution is blank' : ''));
+          }
         }
       }
     }
 
-    console.log('\nTotals: ' + report.totals.complete + ' complete, ' +
-      report.totals.repairable + ' repairable, ' + report.totals.unverified + ' unverified.');
+    console.log('\nTotals: ' + report.totals.perfect + ' perfect, ' +
+      report.totals.complete + ' content-complete, ' +
+      report.totals.repairable + ' assessment-repairable, ' +
+      report.totals.incomplete + ' confirmed incomplete, ' +
+      report.totals.unverified + ' unverified.');
+    console.log('Inspected ' + report.totals.courses + ' accessible course(s), ' +
+      report.totals.chapters + ' chapter(s), ' + report.totals.lessons + ' lesson(s), and ' +
+      report.totals.exercises + ' detected exercise(s).');
+    if (report.totals.unavailableCourses) {
+      console.log(report.totals.unavailableCourses + ' unavailable course(s) were excluded from the totals.');
+    }
+    console.log('Read-only guard blocked ' + report.totals.blockedMutations + ' non-GET lesson-page request(s).');
+    if (report.totals.incompleteExercises || report.totals.unverifiedExercises) {
+      console.log('Exercise detail: ' + report.totals.incompleteExercises + ' confirmed incomplete and ' +
+        report.totals.unverifiedExercises + ' unverified exercise/editor state(s).');
+    }
 
-    if (!report.totals.repairable) {
-      console.log('No chapters with confirmed incomplete assessment results were found.');
-      console.log('QUREO does not expose enough data here to certify every in-lesson editor or jewel condition.');
+    const repairTargets = report.courses.flatMap(course =>
+      course.chapters.filter(chapter => chapter.status === 'repairable' &&
+        chapter.repairAction === 'chapter-assessment').map(chapter => ({ course, chapter }))
+    );
+    if (!repairTargets.length) {
+      if (report.totals.incomplete) {
+        console.log('Confirmed incomplete lesson exercises or jewel conditions were found, but the current solver cannot safely replay those lesson-level interactions automatically.');
+      } else {
+        console.log('No confirmed incomplete items with a supported automatic repair action were found.');
+      }
       return;
     }
     if (options.dryRun) {
-      console.log('Dry run: no repair requests were sent.');
+      console.log('Dry run: ' + repairTargets.length + ' confirmed incomplete assessment(s) could be retaken; no repair requests were sent.');
       return;
     }
 
     const rl = readline.createInterface({ input, output });
     let answer;
     try {
-      answer = await rl.question('Repair the confirmed incomplete chapters automatically? [y/N] ');
+      answer = await rl.question('Retake only the assessment(s) confirmed incomplete above? [y/N] ');
     } finally {
       rl.close();
     }
@@ -348,35 +398,43 @@ program.command('verify')
       return;
     }
 
-    for (const course of report.courses) {
-      const targets = course.chapters.filter(chapter => chapter.status === 'repairable');
-      for (const chapter of targets) {
-        console.log('\nRepairing ' + course.name + ' chapter ' + chapter.sequence + '...');
-        try {
-          await solveCourse(client, {
-            courseId: course.id,
-            targetChapter: String(chapter.sequence),
-            single: true,
-            skipCompleted: false,
-            forceTarget: true,
-            resume: false,
-            onProgress: message => console.log('  ' + message)
-          });
-          console.log('  Solver finished. Rechecking live QUREO result...');
-          const refreshed = await verifyAccountCourses(client, user, {
-            courseId: course.id,
-            onProgress: () => {}
-          });
-          const result = refreshed.courses[0]?.chapters.find(item => item.id === chapter.id);
-          console.log(result?.status === 'complete'
-            ? '  VERIFIED: QUREO now reports this chapter complete.'
-            : '  NOT VERIFIED: QUREO still does not confirm a complete result.');
-        } catch (error) {
-          console.log('  FAILED: ' + error.message);
-        }
+    const repairedCourses = new Set();
+    for (const { course, chapter } of repairTargets) {
+      console.log('\nRepairing confirmed incomplete assessment: ' + course.name +
+        ' chapter ' + chapter.sequence + '...');
+      try {
+        await solveCourse(client, {
+          courseId: course.id,
+          targetChapter: String(chapter.sequence),
+          single: true,
+          skipCompleted: false,
+          forceTarget: true,
+          resume: false,
+          onProgress: message => console.log('  ' + message)
+        });
+        repairedCourses.add(course.id);
+      } catch (error) {
+        console.log('  FAILED: ' + error.message);
       }
     }
-    console.log('\nRepair pass finished. Run qureo verify again for a fresh full audit.');
+
+    for (const repairedCourseId of repairedCourses) {
+      console.log('\nRechecking ' + repairedCourseId + ' after repair...');
+      try {
+        const refreshed = await verifyAccountCourses(client, user, {
+          courseId: repairedCourseId,
+          onProgress: message => console.log(message)
+        });
+        const refreshedCourse = refreshed.courses.find(item => item.accessible);
+        console.log('  Recheck: ' + (refreshedCourse?.perfect ?? 0) + ' perfect, ' +
+          (refreshedCourse?.complete ?? 0) + ' content-complete, ' +
+          (refreshedCourse?.incomplete ?? 0) + ' incomplete, ' +
+          (refreshedCourse?.unverified ?? 0) + ' unverified.');
+      } catch (error) {
+        console.log('  Recheck failed: ' + error.message);
+      }
+    }
+    console.log('\nRepair pass finished.');
   }));
 
 program.command('check')
