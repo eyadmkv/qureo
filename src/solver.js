@@ -1013,14 +1013,21 @@ export async function solveCourse(client, {
         }
 
         if (inferred.unmatched.length) {
-          onProgress(`  could not map ${inferred.unmatched.length} question(s): ${inferred.unmatched.map(item => item.question_id).join(', ')}`);
           const questionsById = new Map(asArray(questions).map(item => {
             const question = item?.question || item;
             return [String(question?.id ?? ''), item];
           }));
+          const reused = [];
+          const stillUnmatched = [];
 
           for (const unmatched of inferred.unmatched) {
             const item = questionsById.get(String(unmatched.question_id));
+            if (item && getQuestionAnswer(item, answers)) {
+              reused.push(unmatched.question_id);
+              continue;
+            }
+
+            stillUnmatched.push(unmatched);
             const question = item?.question || item || {};
             const prompt = String(question.content || question.text || question.prompt || '')
               .replace(/\[\[(?:\/?bdi|\/?bold|\/?code|\/?italic|\/?underline|br)\]\]/giu, ' ')
@@ -1038,6 +1045,13 @@ export async function solveCourse(client, {
                 .trim();
               onProgress(`      [${choice.id ?? '?'}] ${choiceText}`);
             }
+          }
+
+          if (reused.length) {
+            onProgress(`  reused ${reused.length} validated saved assessment answer(s): ${reused.join(', ')}`);
+          }
+          if (stillUnmatched.length) {
+            onProgress(`  still missing ${stillUnmatched.length} assessment answer(s): ${stillUnmatched.map(item => item.question_id).join(', ')}`);
           }
         }
       }
