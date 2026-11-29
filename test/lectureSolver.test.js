@@ -419,7 +419,7 @@ test('skips an already-saved matching answer but still processes the next exerci
   assert.equal(calls.at(-1).path, '/api/study/students/lectures/' + lectureId + '/complete');
 });
 
-test('uses a lesson-keyed community answer only when the lesson has one interactive task', async () => {
+test('uses a talk-ID archive answer for its matching lecture exercise', async () => {
   const choiceId = 811;
   const { client, calls } = createClient({
     talks: [{
