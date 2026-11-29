@@ -185,6 +185,20 @@ export class QureoHttpClient {
       },
       body: JSON.stringify({ student_id: studentId, password })
     });
+    const loginResponseContentType = response.headers.get('content-type') || 'missing';
+    const loginResponseServer = response.headers.get('server') || '';
+    const loginSetCookieCount = response.headers.getSetCookie?.().length || 0;
+    const loginResponseBody = loginResponseContentType.toLowerCase().includes('html')
+      ? await response.clone().text().catch(() => '')
+      : '';
+    const loginTitleStart = loginResponseBody.toLowerCase().indexOf('<title');
+    const loginTitleContentStart = loginTitleStart >= 0 ? loginResponseBody.indexOf('>', loginTitleStart) + 1 : -1;
+    const loginTitleEnd = loginTitleContentStart > 0
+      ? loginResponseBody.toLowerCase().indexOf('</title>', loginTitleContentStart)
+      : -1;
+    const loginResponseTitle = loginTitleEnd > loginTitleContentStart
+      ? loginResponseBody.slice(loginTitleContentStart, loginTitleEnd).trim().slice(0, 100)
+      : '';
 
     if (![200, 201, 202, 204, 302, 303].includes(response.status)) {
       throw new Error(`QUREO login failed (HTTP ${response.status}). Check the student ID/password and try again.`);
@@ -212,7 +226,12 @@ export class QureoHttpClient {
         ', path: ' + (responsePath || '/oauth2/userinfo') +
         (server ? ', server: ' + server : '') +
         (challenge ? ', challenge: ' + challenge : '') +
-        (title ? ', page title: ' + title : '') + ').'
+        (title ? ', page title: ' + title : '') +
+        '; password-login response: HTTP ' + response.status +
+        ', content-type: ' + loginResponseContentType +
+        (loginResponseServer ? ', server: ' + loginResponseServer : '') +
+        ', set-cookie headers: ' + loginSetCookieCount +
+        (loginResponseTitle ? ', page title: ' + loginResponseTitle : '') + ').'
       );
     }
     const userInfo = await userResponse.json().catch(() => ({}));
