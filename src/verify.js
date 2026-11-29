@@ -338,6 +338,7 @@ export function analyzeLessonSnapshot({ lessonId, lecturePayload, browserSnapsho
   const exercises = collectLessonExercises(payloads);
   const lessonProgress = findLessonProgress(payloads, lessonId);
   const page = browserSnapshot?.page || null;
+  const pageInspected = Boolean(page?.href);
   const visibleEditorCount = numberOrNull(page?.editorCount) ?? 0;
   const detectedCodeExercises = exercises.filter(item => item.code).length;
   const hiddenCodeExercise = Boolean(page?.hasCodeEditor) && detectedCodeExercises === 0;
@@ -352,11 +353,13 @@ export function analyzeLessonSnapshot({ lessonId, lecturePayload, browserSnapsho
     reason = incompleteExercises.length
       ? incompleteExercises.length + ' exercise(s) have an explicit incomplete state or blank saved solution'
       : 'QUREO reports this lesson as incomplete';
-  } else if (lessonProgress === 'complete' && !unknownExercises && !hiddenCodeExercise && pageApiIdle) {
+  } else if (lessonProgress === 'complete' && !unknownExercises && !hiddenCodeExercise && pageInspected && pageApiIdle) {
     status = 'complete';
     reason = exercises.length
       ? 'lesson completion and all detected exercise states are confirmed'
       : 'lesson completion is confirmed and no untracked code editor was detected';
+  } else if (!pageInspected) {
+    reason = 'the live lesson page could not be inspected; interactive editors or exercise state may be missing';
   } else if (!pageApiIdle) {
     reason = 'lesson page API requests did not settle before the audit timeout; completion evidence may be incomplete';
   } else if (hiddenCodeExercise) {
@@ -382,7 +385,7 @@ export function analyzeLessonSnapshot({ lessonId, lecturePayload, browserSnapsho
     exercises,
     apiRequestCount: Number(browserSnapshot?.apiRequestCount || 0),
     blockedMutationCount: Number(browserSnapshot?.blockedMutationCount || 0),
-    pageInspected: Boolean(page?.href)
+    pageInspected
   };
 }
 
