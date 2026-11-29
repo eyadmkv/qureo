@@ -8,6 +8,7 @@ import { listRetrievedAssessmentAnswers, saveRetrievedAnswer } from './db.js';
 import { QureoLectureBrowser } from './qureoBrowser.js';
 import { solvePythonLecture } from './lectureSolver.js';
 import { loadCommunityAnswers, mergeCommunityAnswers } from './communityAnswers.js';
+import { loadSavedPythonLessonTalkArchive, syncPythonLessonTalkArchive } from './pythonLessonTalkArchive.js';
 
 const ANSWER_ROOT = path.join(DATA_DIR, 'answers');
 
@@ -333,14 +334,14 @@ function writeSolveCheckpoint(value) {
 export async function markLectureCompleted(client, chapterId, lesson, dryRun, onProgress, lectureBrowser, {
   courseId = null,
   pythonGuideAnswers = [],
-  lessonAnswer = null
+  pythonTalkAnswers = {}
 } = {}) {
   const lessonId = lesson?.id ?? lesson?.lecture_id;
   if (lessonId === undefined || lessonId === null) return;
   if (courseId === 'python_short_ar') {
     return solvePythonLecture(client, chapterId, lesson, {
       guideAnswers: pythonGuideAnswers,
-      lessonAnswer,
+      talkAnswers: pythonTalkAnswers,
       dryRun,
       onProgress
     });
@@ -443,6 +444,7 @@ export async function solveChapter(client, chapter, chapterMeta, questions, answ
   lectureBrowser,
   courseId = 'javascript_ar',
   pythonGuideAnswers = [],
+  pythonTalkAnswers = {},
   persistRetrievedAnswer = saveRetrievedAnswer
 }) {
   const chapterId = String(chapter.id);
@@ -500,11 +502,10 @@ export async function solveChapter(client, chapter, chapterMeta, questions, answ
   if (dryRun) {
     if (courseId === 'python_short_ar' && !lessonsAlreadyCompleted) {
       for (const lesson of lectures) {
-        const lessonId = String(lesson?.id ?? lesson?.lecture_id ?? '');
         await markLectureCompleted(client, chapterId, lesson, true, onProgress, lectureBrowser, {
           courseId,
           pythonGuideAnswers,
-          lessonAnswer: answers[lessonId] ?? null
+          pythonTalkAnswers
         });
       }
     }
@@ -528,7 +529,7 @@ export async function solveChapter(client, chapter, chapterMeta, questions, answ
       await markLectureCompleted(client, chapterId, lesson, false, onProgress, lectureBrowser, {
         courseId,
         pythonGuideAnswers,
-        lessonAnswer: answers[lessonId] ?? null
+        pythonTalkAnswers
       });
       onCheckpoint({ stage: 'lesson-completed', lesson_id: lessonId });
     }
@@ -734,7 +735,27 @@ export async function solveCourse(client, {
   }
 
   let pythonGuide = null;
+  let pythonTalkArchive = null;
   if (courseId === 'python_short_ar') {
+    try {
+      pythonTalkArchive = loadSavedPythonLessonTalkArchive();
+    } catch (error) {
+      onProgress(`Cached Python lesson-talk archive is unavailable (${error.message}).`);
+    }
+
+    try {
+      const synced = await syncPythonLessonTalkArchive();
+      pythonTalkArchive = loadSavedPythonLessonTalkArchive();
+      onProgress(
+        `Refreshed ${synced.answerCount} Python lesson-talk answer(s) across ${synced.chapterCount} chapters.`
+      );
+    } catch (error) {
+      if (pythonTalkArchive) {
+        onProgress(`Python lesson-talk archive refresh failed (${error.message}); using the cached archive.`);
+      } else {
+        onProgress(`Python lesson-talk archive unavailable (${error.message}); unresolved exercises will remain manual.`);
+      }
+    }
     const { loadSavedPythonAnswerGuide, syncPythonAnswerGuide } = await import('./pythonAnswerGuide.js');
     try {
       pythonGuide = loadSavedPythonAnswerGuide();
@@ -909,11 +930,10 @@ export async function solveCourse(client, {
           }
           onProgress('Assessment is locked. Previewing ordered Python lesson tasks without submitting anything.');
           for (const lesson of lectures) {
-            const lessonId = String(lesson?.id ?? lesson?.lecture_id ?? '');
             await markLectureCompleted(client, chapterId, lesson, true, onProgress, lectureBrowser, {
               courseId,
               pythonGuideAnswers: pythonGuide?.answers || [],
-              lessonAnswer: answers[lessonId] ?? null
+              pythonTalkAnswers: pythonTalkArchive?.chapters?.[chapterId]?.talks || {}
             });
           }
           checkpoint({ stage: 'lesson-previewed', lesson_id: null });
@@ -958,7 +978,7 @@ export async function solveCourse(client, {
           await markLectureCompleted(client, chapterId, lesson, false, onProgress, lectureBrowser, {
             courseId,
             pythonGuideAnswers: pythonGuide?.answers || [],
-            lessonAnswer: answers[lessonId] ?? null
+            pythonTalkAnswers: pythonTalkArchive?.chapters?.[chapterId]?.talks || {}
           });
           checkpoint({ stage: 'lesson-completed', lesson_id: lessonId });
         }
@@ -1029,6 +1049,7 @@ export async function solveCourse(client, {
         lectureBrowser,
         courseId,
         pythonGuideAnswers: pythonGuide?.answers || [],
+        pythonTalkAnswers: pythonTalkArchive?.chapters?.[chapterId]?.talks || {},
         onCheckpoint: patch => checkpoint({
           ...patch,
           chapter_id: chapterId,
