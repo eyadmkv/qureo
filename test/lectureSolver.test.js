@@ -24,7 +24,7 @@ function codeTalk(id, answer, prompt = 'Print the greeting') {
   };
 }
 
-function createClient({ talks, initialTalks = [], rejectedTalkId = null, assessment = null } = {}) {
+function createClient({ talks, initialTalks = [], rejectedTalkId = null, ungradedFalseTalkId = null, assessment = null } = {}) {
   const saved = new Map(initialTalks.map(row => [
     String(row.talk_id ?? row.id),
     row.value ?? row
@@ -71,7 +71,12 @@ function createClient({ talks, initialTalks = [], rejectedTalkId = null, assessm
         if (talkMatch[1] === String(rejectedTalkId)) {
           return response({ result: { correct: false } });
         }
-        saved.set(talkMatch[1], JSON.parse(options.body).value);
+        const submitted = JSON.parse(options.body).value;
+        if (talkMatch[1] === String(ungradedFalseTalkId)) {
+          saved.set(talkMatch[1], { ...submitted, correct: false });
+          return response({ result: { correct: false } });
+        }
+        saved.set(talkMatch[1], submitted);
         return response({ result: { accepted: true } });
       }
 
@@ -173,22 +178,25 @@ test('uses a unique explicitly correct choice and never auto-selects surveys', (
 });
 
 test('selects the first option for a known ungraded Chapter 1 lesson choice', () => {
-  const result = buildPythonTalkAnswer({
-    id: '51100101008',
-    type: 'choice_question',
-    body: {
-      choices: [
-        { id: 301, value: 'first' },
-        { id: 302, value: 'second' },
-        { id: 303, value: 'third' }
-      ]
-    }
-  });
+  for (const id of ['51100101008', '51100102021', '51100104004']) {
+    const result = buildPythonTalkAnswer({
+      id,
+      type: 'choice_question',
+      body: {
+        choices: [
+          { id: 301, value: 'first' },
+          { id: 302, value: 'second' },
+          { id: 303, value: 'third' }
+        ]
+      }
+    });
 
-  assert.equal(result.source, 'Python lesson practice choice (first available option)');
-  assert.deepEqual(result.payload, {
-    value: { choice_question: { value: 'first' } }
-  });
+    assert.equal(result.ungraded, true);
+    assert.equal(result.source, 'Python lesson practice choice (first available option)');
+    assert.deepEqual(result.payload, {
+      value: { choice_question: { value: 'first' } }
+    });
+  }
 });
 
 test('keeps arbitrary-choice submission limited to the known ungraded talk IDs', () => {
@@ -216,7 +224,10 @@ test('keeps arbitrary-choice submission limited to the known ungraded talk IDs',
       ]
     }
   });
-  assert.equal(explicitlyGraded.payload, undefined);
+  assert.equal(explicitlyGraded.ungraded, true);
+  assert.deepEqual(explicitlyGraded.payload, {
+    value: { choice_question: { value: 'first' } }
+  });
 
   const feedback = buildPythonTalkAnswer({
     id: '51100101008',
@@ -229,7 +240,10 @@ test('keeps arbitrary-choice submission limited to the known ungraded talk IDs',
       ]
     }
   });
-  assert.equal(feedback.payload, undefined);
+  assert.equal(feedback.ungraded, true);
+  assert.deepEqual(feedback.payload, {
+    value: { choice_question: { value: 'first' } }
+  });
 });
 
 test('uses unambiguous teacher praise in after_talks as the correct choice signal', () => {
@@ -447,6 +461,33 @@ test('submits the first option for an ungraded three-option lesson exercise', as
   const result = await solvePythonLecture(client, chapterId, { id: lectureId });
 
   assert.equal(result.solved, 1);
+  assert.deepEqual(
+    calls.find(call => call.path.endsWith('/lecture-talks/51100101008')).body,
+    { value: { choice_question: { value: 'first' } } }
+  );
+  assert.equal(calls.at(-1).path, '/api/study/students/lectures/' + lectureId + '/complete');
+});
+
+test('accepts a persisted known ungraded choice when QUREO exposes false grading flags', async () => {
+  const { client, calls } = createClient({
+    talks: [{
+      id: '51100101008',
+      type: 'choice_question',
+      body: {
+        choices: [
+          { id: 3551, value: 'first', correct: false },
+          { id: 3552, value: 'second', correct: false },
+          { id: 3553, value: 'third', correct: false }
+        ]
+      }
+    }],
+    ungradedFalseTalkId: '51100101008'
+  });
+
+  const result = await solvePythonLecture(client, chapterId, { id: lectureId });
+
+  assert.equal(result.solved, 1);
+  assert.equal(result.completed, true);
   assert.deepEqual(
     calls.find(call => call.path.endsWith('/lecture-talks/51100101008')).body,
     { value: { choice_question: { value: 'first' } } }
