@@ -315,6 +315,39 @@ const RUN_ONLY_PYTHON_TALK_IDS = new Set([
   '51100105009'
 ]);
 
+const GUIDED_PYTHON_SURVEY_ANSWERS = new Map([
+  ['51100106016', 'ممتاز']
+]);
+
+function guidedPythonSurveyAnswer(talk, choices) {
+  const talkId = talkIdOf(talk);
+  const expected = GUIDED_PYTHON_SURVEY_ANSWERS.get(talkId);
+  if (!expected) return null;
+
+  const expectedLabel = compact(expected);
+  const matches = choices.filter(choice =>
+    compact(choiceLabel(choice)) === expectedLabel
+  );
+  if (matches.length !== 1 || choiceValue(matches[0]) === null) {
+    return {
+      required: true,
+      reason: 'The published answer for this exact survey did not match exactly one live QUREO option.'
+    };
+  }
+
+  return {
+    required: true,
+    source: 'Python lesson guide (exact survey ID and option label)',
+    payload: {
+      value: {
+        choice_question: {
+          value: choiceValue(matches[0])
+        }
+      }
+    }
+  };
+}
+
 function ungradedPythonChoiceAnswer(talk, choices) {
   const talkId = String(talk?.id ?? talk?.talk_id ?? talk?.lecture_talk_id ?? '');
   if (!UNGRADED_PYTHON_CHOICE_TALK_IDS.has(talkId)) return null;
@@ -403,6 +436,8 @@ export function buildPythonTalkAnswer(talk, guideAnswers = [], talkAnswer = null
   const lang = codeLanguage(talk);
 
   if (type === 'choice_survey' || type === 'survey') {
+    const guided = guidedPythonSurveyAnswer(talk, choices);
+    if (guided) return guided;
     return {
       required: true,
       reason: 'This survey requires a learner-selected response.'

@@ -178,6 +178,82 @@ test('uses a unique explicitly correct choice and never auto-selects surveys', (
   assert.match(survey.reason, /learner-selected/u);
 });
 
+test('uses the published answer for the exact known lesson survey only', () => {
+  const knownSurvey = {
+    id: '51100106016',
+    type: 'choice_survey',
+    body: {
+      question: { text: 'هل كل شيء ممتاز حتى الآن؟' },
+      choices: [
+        { id: 601, value: 'جيد', text: 'جيد' },
+        { id: 602, value: 'ممتاز', text: 'ممتاز.' }
+      ]
+    }
+  };
+  const result = buildPythonTalkAnswer(knownSurvey);
+
+  assert.equal(result.source, 'Python lesson guide (exact survey ID and option label)');
+  assert.deepEqual(result.payload, {
+    value: { choice_question: { value: 'ممتاز' } }
+  });
+
+  const unrelatedSurvey = buildPythonTalkAnswer({
+    ...knownSurvey,
+    id: '51100106017'
+  });
+  assert.equal(unrelatedSurvey.payload, undefined);
+  assert.match(unrelatedSurvey.reason, /learner-selected/u);
+
+  const ambiguousSurvey = buildPythonTalkAnswer({
+    ...knownSurvey,
+    body: {
+      ...knownSurvey.body,
+      choices: [
+        { id: 603, value: 'ممتاز', text: 'ممتاز' },
+        { id: 604, value: 'ممتاز', text: 'ممتاز' }
+      ]
+    }
+  });
+  assert.equal(ambiguousSurvey.payload, undefined);
+  assert.match(ambiguousSurvey.reason, /exactly one live QUREO option/u);
+});
+
+test('submits the exact guide-backed response for the known lesson survey and continues', async () => {
+  const survey = {
+    id: '51100106016',
+    type: 'choice_survey',
+    body: {
+      question: { text: 'هل كل شيء ممتاز حتى الآن؟' },
+      choices: [
+        { id: 611, value: 'جيد', text: 'جيد' },
+        { id: 612, value: 'ممتاز', text: 'ممتاز' }
+      ]
+    }
+  };
+  const { client, calls } = createClient({
+    talks: [
+      survey,
+      codeTalk('95', 'print("after survey")')
+    ]
+  });
+
+  const result = await solvePythonLecture(client, chapterId, { id: lectureId });
+
+  assert.deepEqual(result, {
+    dryRun: false,
+    required: 2,
+    solved: 2,
+    alreadyAnswered: 0,
+    completed: true
+  });
+  assert.deepEqual(
+    calls.find(call => call.path.endsWith('/lecture-talks/51100106016')).body,
+    { value: { choice_question: { value: 'ممتاز' } } }
+  );
+  assert.equal(calls.some(call => call.path.endsWith('/lecture-talks/95')), true);
+  assert.equal(calls.at(-1).path, '/api/study/students/lectures/' + lectureId + '/complete');
+});
+
 test('selects the first option for a known ungraded Chapter 1 lesson choice', () => {
   for (const id of ['51100101008', '51100102021', '51100104004']) {
     const result = buildPythonTalkAnswer({
