@@ -907,5 +907,5 @@ test('dry-run treats missing student progress as empty and keeps requests read-o
   });
   assert.ok(calls.every(call => call.method === 'GET'));
   assert.equal(calls.some(call => call.method === 'PUT'), false);
-  assert.match(messages.join('\\n'), /\\[dry-run\\].*QUREO model answer/u);
+  assert.match(messages.join('\n'), /\[dry-run\].*QUREO model answer/u);
 });
