@@ -191,6 +191,44 @@ test('selects the first option for a known ungraded Chapter 1 lesson choice', ()
   });
 });
 
+test('reads ungraded lesson choices nested under the question object', () => {
+  const result = buildPythonTalkAnswer({
+    id: '51100101008',
+    type: 'choice_question',
+    body: {
+      question: {
+        text: 'Choose any option',
+        choices: [
+          { id: 341, value: 'first' },
+          { id: 342, value: 'second' },
+          { id: 343, value: 'third' }
+        ]
+      }
+    }
+  });
+
+  assert.equal(result.source, 'Python lesson practice choice (first available option)');
+  assert.deepEqual(result.payload, {
+    value: { choice_question: { value: 'first' } }
+  });
+
+  const options = buildPythonTalkAnswer({
+    id: '51100101008',
+    type: 'choice_question',
+    body: {
+      question: {
+        options: [
+          { id: 344, value: 'nested option' },
+          { id: 345, value: 'another option' }
+        ]
+      }
+    }
+  });
+  assert.deepEqual(options.payload, {
+    value: { choice_question: { value: 'nested option' } }
+  });
+});
+
 test('keeps arbitrary-choice submission limited to the known ungraded talk IDs', () => {
   const otherThreeOptionChoice = buildPythonTalkAnswer({
     id: '51100101009',
@@ -429,17 +467,19 @@ test('submits ordered Python exercises and refreshes saved state before moving t
   });
 });
 
-test('submits the first option for an ungraded three-option lesson exercise', async () => {
+test('submits the first option when QUREO nests an ungraded lesson choice under its question', async () => {
   const { client, calls } = createClient({
     talks: [{
       id: '51100101008',
       type: 'choice_question',
       body: {
-        choices: [
-          { id: 3501, value: 'first' },
-          { id: 3502, value: 'second' },
-          { id: 3503, value: 'third' }
-        ]
+        question: {
+          choices: [
+            { id: 3501, value: 'first' },
+            { id: 3502, value: 'second' },
+            { id: 3503, value: 'third' }
+          ]
+        }
       }
     }]
   });
