@@ -116,14 +116,32 @@ export function buildRunCodeClickScript(prompt, talkId) {
       node.getAttribute('title'),
       node.getAttribute('data-tooltip')
     ].filter(Boolean).join(' '));
+    const isClickable = node =>
+      node.tagName === 'BUTTON' || node.tagName === 'INPUT' ||
+      node.getAttribute('role') === 'button' || node.hasAttribute('tabindex') ||
+      node.hasAttribute('onclick') || node.hasAttribute('data-action');
+    const hasClasses = (node, tokens) => tokens.every(token => node.classList?.contains(token));
+    const directIdButtons = elements.filter(node =>
+      node.id === 'code-exec' && visible(node) && isClickable(node)
+    );
+    const expectedButtonClasses = ['EyBp646g', 'ZNqls4I3', 'XmLR1VGG'];
+    const knownButtons = directIdButtons.filter(node => {
+      const label = labelOf(node);
+      return runLabels.some(candidate => label.includes(candidate)) ||
+        hasClasses(node, expectedButtonClasses);
+    });
     const runButtons = elements.filter(node => {
       const label = labelOf(node);
       return visible(node) && label.length <= 100 &&
         runLabels.some(candidate => label.includes(candidate)) &&
-        (node.tagName === 'BUTTON' || node.tagName === 'INPUT' ||
-          node.getAttribute('role') === 'button' || node.hasAttribute('tabindex') ||
-          node.hasAttribute('onclick') || node.hasAttribute('data-action'));
+        isClickable(node);
     });
+    for (const button of knownButtons) {
+      if (!runButtons.includes(button)) runButtons.push(button);
+    }
+    const exerciseCards = elements.filter(node =>
+      hasClasses(node, ['mvZTpPcm', 'K5gnbTb6'])
+    );
 
     const contains = (scope, node) => {
       let current = node;
@@ -176,15 +194,26 @@ export function buildRunCodeClickScript(prompt, talkId) {
       if (target) break;
     }
 
+    if (!target && knownButtons.length === 1 && exerciseCards.length <= 1) {
+      target = knownButtons[0];
+      matchedPrompt = promptMatches.length === 1 ? promptMatches[0] : null;
+    }
+
     if (!target) {
       return {
         ok: false,
         reason: promptMatches.length
           ? 'The target exercise was visible, but its Run code button was missing or ambiguous.'
-          : 'The target exercise prompt was not found in the lesson page.',
+          : 'The target exercise prompt and exact Run code control were not found in the lesson page.',
         promptMatches: promptMatches.length,
         runButtonCount: runButtons.length,
-        runButtonLabels: runButtons.slice(0, 8).map(nodeText)
+        runButtonLabels: runButtons.slice(0, 8).map(nodeText),
+        exactIdCount: directIdButtons.length,
+        exactIdButtons: directIdButtons.slice(0, 5).map(node => ({
+          label: labelOf(node).slice(0, 80),
+          className: String(node.className || '').slice(0, 160)
+        })),
+        exerciseCardCount: exerciseCards.length
       };
     }
 
@@ -193,8 +222,9 @@ export function buildRunCodeClickScript(prompt, talkId) {
     return {
       ok: true,
       talkId: targetTalkId,
+      buttonId: target.id || '',
       buttonLabel: nodeText(target).slice(0, 80),
-      matchedPrompt: nodeText(matchedPrompt).slice(0, 180)
+      matchedPrompt: matchedPrompt ? nodeText(matchedPrompt).slice(0, 180) : ''
     };
   })()`;
   return script
@@ -771,6 +801,35 @@ export class QureoLectureBrowser {
 
     this.lastApiActivity = Date.now();
     const pageIdle = await this.waitForApiIdle(900, 18000);
+    const uiReady = await this.evaluate(`(async () => {
+      const roots = [document];
+      const deadline = Date.now() + 12000;
+      const hasRunControl = () => {
+        for (let index = 0; index < roots.length && index < 40; index++) {
+          const root = roots[index];
+          if (root.querySelector('#code-exec') || root.querySelector('.mvZTpPcm.K5gnbTb6')) return true;
+          for (const node of root.querySelectorAll('*')) {
+            if (node.shadowRoot) roots.push(node.shadowRoot);
+            if (node.tagName === 'IFRAME') {
+              try {
+                if (node.contentDocument) roots.push(node.contentDocument);
+              } catch {
+              }
+            }
+            if (roots.length >= 40) break;
+          }
+        }
+        return roots.some(root => root.querySelector('#code-exec'));
+      };
+      while (Date.now() < deadline) {
+        if (hasRunControl()) return true;
+        await new Promise(resolve => setTimeout(resolve, 200));
+      }
+      return false;
+    })()`);
+    if (!uiReady) {
+      this.onProgress('  lesson ' + lessonId + ': waiting ended before QUREO rendered #code-exec; collecting page diagnostics');
+    }
     const page = await this.evaluate(`(() => ({
       href: location.href,
       title: document.title,
@@ -869,7 +928,9 @@ export class QureoLectureBrowser {
             reason: click.reason || null,
             promptMatches: Number(click.promptMatches || 0),
             runButtonCount: Number(click.runButtonCount || 0),
-            runButtonLabels: click.runButtonLabels || []
+            runButtonLabels: click.runButtonLabels || [],
+            exactIdCount: Number(click.exactIdCount || 0),
+            exerciseCardCount: Number(click.exerciseCardCount || 0)
           });
 
           if (click.ok) {
@@ -893,11 +954,27 @@ export class QureoLectureBrowser {
 
     if (!click?.ok) {
       const pageDetails = await this.evaluate(`(() => {
-        const clean = value => String(value || '').replace(/\\s+/gu, ' ').trim().slice(0, 180);
+        const clean = value => String(value || '').replace(/\\s+/gu, ' ').trim().slice(0, 220);
         return {
           href: location.href,
           title: document.title,
+          readyState: document.readyState,
           text: clean(document.body?.innerText).slice(0, 900),
+          htmlLength: document.documentElement?.outerHTML?.length || 0,
+          bodyHtmlLength: document.body?.innerHTML?.length || 0,
+          scriptCount: document.scripts.length,
+          scriptSources: [...document.scripts].map(script => clean(script.src || 'inline script')).slice(0, 12),
+          recentResources: performance.getEntriesByType('resource').slice(-16).map(resource => ({
+            url: clean(resource.name),
+            type: clean(resource.initiatorType),
+            durationMs: Math.round(resource.duration)
+          })),
+          exactRunButtons: [...document.querySelectorAll('#code-exec')].slice(0, 8).map(button => ({
+            label: clean(button.innerText || button.getAttribute('aria-label') || button.title),
+            className: clean(button.className),
+            visible: Boolean(button.getBoundingClientRect().width && button.getBoundingClientRect().height)
+          })),
+          exerciseCardCount: document.querySelectorAll('.mvZTpPcm.K5gnbTb6').length,
           iframes: [...document.querySelectorAll('iframe')].slice(0, 12).map(frame => ({
             src: clean(frame.src),
             title: clean(frame.title),
@@ -909,7 +986,8 @@ export class QureoLectureBrowser {
       const frameSummary = frameDiagnostics.slice(0, 8).map(frame =>
         frame.url + ': ' + (frame.error || frame.reason || 'no matching control') +
         ' [' + Number(frame.promptMatches || 0) + ' prompt, ' +
-        Number(frame.runButtonCount || 0) + ' button]'
+        Number(frame.runButtonCount || 0) + ' button, ' +
+        Number(frame.exactIdCount || 0) + ' #code-exec]'
       ).join(' | ');
       throw new Error(
         'Could not safely locate the Run code button for exercise ' + talkId + ': ' +
