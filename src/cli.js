@@ -329,6 +329,9 @@ program.command('verify')
         if (chapter.status === 'perfect') continue;
         console.log('  [' + chapter.status.toUpperCase() + '] ' + chapter.sequence +
           ' | ' + chapter.title + ' | ' + chapter.reason);
+        console.log('    Lesson audit: ' + (chapter.lessonSummary?.total ?? 0) + ' lesson(s), ' +
+          (chapter.lessonSummary?.exercises ?? 0) + ' exercise(s), ' +
+          (chapter.lessonSummary?.incompleteExercises ?? 0) + ' confirmed incomplete.');
         if (chapter.assessment?.total !== null && chapter.assessment?.total !== undefined) {
           console.log('    Assessment: ' + (chapter.assessment.correct ?? '?') + '/' + chapter.assessment.total);
         }
