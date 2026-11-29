@@ -597,12 +597,12 @@ export async function verifyAccountCourses(client, user, {
           } else if (assessmentIncomplete) {
             status = 'incomplete';
             reason = correct + '/' + totalQuestions + ' assessment questions correct; lesson or exercise state is not fully verified, so automatic repair is unsafe';
+          } else if (jewels.perfect === false) {
+            status = 'incomplete';
+            reason = 'QUREO confirms this chapter did not earn its full jewel reward';
           } else if (assessmentPerfect && completed && allContentVerified && jewels.perfect === true) {
             status = 'perfect';
             reason = 'perfect assessment, all lessons and exercises completed, and full jewel status confirmed';
-          } else if (assessmentPerfect && completed && allContentVerified && jewels.perfect === false) {
-            status = 'incomplete';
-            reason = 'assessment and lessons are complete, but QUREO confirms the chapter did not earn its full jewel reward';
           } else if (assessmentPerfect && completed && allContentVerified) {
             status = 'complete';
             reason = 'assessment and all lesson exercises are complete; QUREO did not expose enough jewel data to certify full jewels';
