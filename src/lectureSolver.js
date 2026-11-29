@@ -226,34 +226,19 @@ const UNGRADED_PYTHON_CHOICE_TALK_IDS = new Set([
 
 function ungradedPythonChoiceAnswer(talk, choices) {
   const talkId = String(talk?.id ?? talk?.talk_id ?? talk?.lecture_talk_id ?? '');
-  if (!UNGRADED_PYTHON_CHOICE_TALK_IDS.has(talkId) || !choices.length) return null;
+  if (!UNGRADED_PYTHON_CHOICE_TALK_IDS.has(talkId) || choices.length !== 3) return null;
 
-  const hasGradingMetadata = choices.some(choice =>
-    [choice, choice?.choice].some(row =>
-      row && ['correct', 'is_correct', 'answer_correct'].some(key =>
-        typeof row[key] === 'boolean'
-      )
-    )
-  );
-  if (hasGradingMetadata) return null;
-
-  const hasFeedback = choices.some(choice =>
-    [choice?.after_talks, choice?.choice?.after_talks].some(rows =>
-      Array.isArray(rows) && rows.length > 0
-    )
-  );
-  if (hasFeedback) return null;
-
-  const selected = choices.find(choice => choiceValue(choice) !== null);
-  if (!selected) return null;
+  const values = choices.map(choiceValue);
+  if (values.some(value => value === null) || new Set(values).size !== 3) return null;
 
   return {
     required: true,
+    ungraded: true,
     source: 'Python lesson practice choice (first available option)',
     payload: {
       value: {
         choice_question: {
-          value: choiceValue(selected)
+          value: values[0]
         }
       }
     }
@@ -343,6 +328,9 @@ export function buildPythonTalkAnswer(talk, guideAnswers = [], talkAnswer = null
       }
     }
 
+    const ungraded = ungradedPythonChoiceAnswer(talk, choices);
+    if (ungraded) return ungraded;
+
     const guide = guideAnswerForTalk(talk, guideAnswers);
     if (guide) {
       const expected = compact(guide.answer);
@@ -362,7 +350,7 @@ export function buildPythonTalkAnswer(talk, guideAnswers = [], talkAnswer = null
     const archived = talkArchiveChoiceAnswer(talk, talkAnswer);
     if (archived?.payload) return archived;
 
-    return ungradedPythonChoiceAnswer(talk, choices) || archived || {
+    return archived || {
       required: true,
       reason: 'No verified correct choice was exposed and neither the Python guide nor the talk-specific archive identified one unambiguous option.'
     };
@@ -640,7 +628,7 @@ export async function solvePythonLecture(client, chapterId, lesson, {
 
     const currentRow = studentTalkRow(studentPayload, id);
     const currentState = explicitCorrectState(currentRow);
-    if (currentState === false) {
+    if (currentState === false && !result.ungraded) {
       if (!dryRun) {
         onProgress('    exercise ' + id + ': saved attempt is marked incorrect; replacing it with the matched answer');
       }
@@ -674,14 +662,14 @@ export async function solvePythonLecture(client, chapterId, lesson, {
     }
 
     const responseCorrect = explicitCorrectState(submitPayload);
-    if (responseCorrect === false) {
+    if (responseCorrect === false && !result.ungraded) {
       throw new Error('QUREO rejected exercise ' + id + ' in lesson ' + lessonId + '. The next exercise was not attempted.');
     }
 
     studentPayload = await requestLectureApi(client, studentPath, { referer });
     const refreshedRow = studentTalkRow(studentPayload, id);
     const refreshedState = explicitCorrectState(refreshedRow);
-    if (refreshedState === false) {
+    if (refreshedState === false && !result.ungraded) {
       throw new Error('QUREO saved exercise ' + id + ' as incorrect. The next exercise was not attempted.');
     }
 
