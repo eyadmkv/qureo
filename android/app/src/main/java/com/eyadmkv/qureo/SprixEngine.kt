@@ -314,7 +314,7 @@ class SprixSolver(
                         val completed = api.completeChapter(item.id)
                         val score = completed.optJSONObject("data")?.opt("star_score")
                         if (score != null) onProgress("Star score: $score")
-                        units = confirmItem(subjectId.toString(), item, completed, units)
+                        units = confirmItem(subjectId.toString(), item, completed)
                         onProgress("SPRIX confirmed chapter ${item.id} as complete.")
                     }
                 }
