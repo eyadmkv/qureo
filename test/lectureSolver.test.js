@@ -482,6 +482,10 @@ test('dry-run uses GET requests only and stops previewing after the first unreso
 
 test('passes lesson-keyed community answers into Python lesson solving', async () => {
   const choiceId = 9101;
+  const assessment = {
+    modelAnswer: 'print("official assessment answer")',
+    answers: []
+  };
   const { client, calls } = createClient({
     talks: [{
       id: '91011',
@@ -492,32 +496,35 @@ test('passes lesson-keyed community answers into Python lesson solving', async (
           { id: 9102, value: 'other' }
         ]
       }
-    }]
+    }],
+    assessment
   });
 
-  await assert.rejects(
-    solveChapter(
-      client,
-      { id: chapterId, seq: 1, name: 'Introduction', test_type: 'review' },
-      { lectures: [{ id: lectureId, title: 'Lesson' }] },
-      [{ question: { id: 'missing-assessment', type: 'description' } }],
-      {
-        [lectureId]: { type: 'choice', choice_id: choiceId }
-      },
-      {
-        dryRun: false,
-        lessonsAlreadyCompleted: false,
-        courseId: 'python_short_ar',
-        pythonGuideAnswers: [],
-        onProgress: () => {}
-      }
-    ),
-    /No verified local solution/u
+  const result = await solveChapter(
+    client,
+    { id: chapterId, seq: 1, name: 'Introduction', test_type: 'review' },
+    { lectures: [{ id: lectureId, title: 'Lesson' }] },
+    [{ question: { id: '79999', type: 'description' } }],
+    {
+      [lectureId]: { type: 'choice', choice_id: choiceId }
+    },
+    {
+      dryRun: false,
+      lessonsAlreadyCompleted: false,
+      courseId: 'python_short_ar',
+      pythonGuideAnswers: [],
+      onProgress: () => {}
+    }
   );
 
+  assert.equal(result.correct, 1);
   assert.deepEqual(
     calls.find(call => call.path.endsWith('/lecture-talks/91011')).body,
     { value: { choice_question: { value: 'verified' } } }
+  );
+  assert.deepEqual(
+    assessment.answers.map(answer => answer.body.answer_code),
+    ['print(1)', 'print("official assessment answer")']
   );
 });
 
