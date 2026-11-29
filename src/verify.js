@@ -338,11 +338,13 @@ export function analyzeLessonSnapshot({ lessonId, lecturePayload, browserSnapsho
   const exercises = collectLessonExercises(payloads);
   const lessonProgress = findLessonProgress(payloads, lessonId);
   const page = browserSnapshot?.page || null;
+  const pageInspected = Boolean(page?.href);
   const visibleEditorCount = numberOrNull(page?.editorCount) ?? 0;
   const detectedCodeExercises = exercises.filter(item => item.code).length;
   const hiddenCodeExercise = Boolean(page?.hasCodeEditor) && detectedCodeExercises === 0;
   const unknownExercises = exercises.filter(item => item.status === 'unknown').length;
   const incompleteExercises = exercises.filter(item => item.status === 'incomplete');
+  const pageApiIdle = browserSnapshot?.pageIdle !== false;
 
   let status = 'unverified';
   let reason = 'QUREO did not expose a lesson completion state or enough exercise state to certify this lesson.';
@@ -351,11 +353,15 @@ export function analyzeLessonSnapshot({ lessonId, lecturePayload, browserSnapsho
     reason = incompleteExercises.length
       ? incompleteExercises.length + ' exercise(s) have an explicit incomplete state or blank saved solution'
       : 'QUREO reports this lesson as incomplete';
-  } else if (lessonProgress === 'complete' && !unknownExercises && !hiddenCodeExercise) {
+  } else if (lessonProgress === 'complete' && !unknownExercises && !hiddenCodeExercise && pageInspected && pageApiIdle) {
     status = 'complete';
     reason = exercises.length
       ? 'lesson completion and all detected exercise states are confirmed'
       : 'lesson completion is confirmed and no untracked code editor was detected';
+  } else if (!pageInspected) {
+    reason = 'the live lesson page could not be inspected; interactive editors or exercise state may be missing';
+  } else if (!pageApiIdle) {
+    reason = 'lesson page API requests did not settle before the audit timeout; completion evidence may be incomplete';
   } else if (hiddenCodeExercise) {
     reason = 'a code editor is present, but its saved solution or execution state was not exposed by the lesson API';
   } else if (unknownExercises) {
@@ -371,11 +377,15 @@ export function analyzeLessonSnapshot({ lessonId, lecturePayload, browserSnapsho
     incompleteExerciseCount: incompleteExercises.length,
     unknownExerciseCount: unknownExercises + (hiddenCodeExercise ? 1 : 0),
     codeEditorCount: visibleEditorCount,
+    codeEditorLanguages: Array.isArray(page?.codeEditorLanguages)
+      ? [...new Set(page.codeEditorLanguages.map(value => String(value).trim().toLowerCase()).filter(Boolean))]
+      : [],
+    pageApiIdle: typeof browserSnapshot?.pageIdle === 'boolean' ? browserSnapshot.pageIdle : null,
     codeExerciseCount: detectedCodeExercises,
     exercises,
     apiRequestCount: Number(browserSnapshot?.apiRequestCount || 0),
     blockedMutationCount: Number(browserSnapshot?.blockedMutationCount || 0),
-    pageInspected: Boolean(page?.href)
+    pageInspected
   };
 }
 

@@ -234,6 +234,56 @@ test('recognizes an explicit full-jewel flag', () => {
   assert.equal(result.perfect, true);
 });
 
+test('does not certify a lesson from API progress alone when the page is unavailable', () => {
+  const result = analyzeLessonSnapshot({
+    lessonId: '123',
+    lecturePayload: { lecture: { id: '123', completed: true } },
+    browserSnapshot: null
+  });
+
+  assert.equal(result.status, 'unverified');
+  assert.equal(result.pageInspected, false);
+  assert.match(result.reason, /live lesson page could not be inspected/u);
+});
+
+test('keeps a completed lesson unverified when Python page APIs do not settle', () => {
+  const result = analyzeLessonSnapshot({
+    lessonId: '123',
+    lecturePayload: { lecture: { id: '123', completed: true } },
+    browserSnapshot: {
+      page: { href: 'https://me-tp.qureo.education/chapter/1/lecture/123', editorCount: 0, hasCodeEditor: false },
+      apiResponses: [],
+      pageIdle: false
+    }
+  });
+
+  assert.equal(result.status, 'unverified');
+  assert.equal(result.pageApiIdle, false);
+  assert.match(result.reason, /API requests did not settle/u);
+});
+
+test('reports an unverified Python editor when its state is absent from the API payload', () => {
+  const result = analyzeLessonSnapshot({
+    lessonId: '123',
+    lecturePayload: { lecture: { id: '123', completed: true } },
+    browserSnapshot: {
+      page: {
+        href: 'https://me-tp.qureo.education/chapter/1/lecture/123',
+        editorCount: 1,
+        hasCodeEditor: true,
+        codeEditorLanguages: ['python']
+      },
+      apiResponses: [],
+      pageIdle: true
+    }
+  });
+
+  assert.equal(result.status, 'unverified');
+  assert.equal(result.codeEditorCount, 1);
+  assert.deepEqual(result.codeEditorLanguages, ['python']);
+  assert.equal(result.unknownExerciseCount, 1);
+});
+
 test('keeps a visible code editor unverified when QUREO exposes no saved state', () => {
   const result = analyzeLessonSnapshot({
     lessonId: '123',

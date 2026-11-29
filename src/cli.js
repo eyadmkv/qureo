@@ -346,8 +346,12 @@ program.command('verify')
         }
         for (const lesson of chapter.lessons || []) {
           if (lesson.status === 'complete') continue;
+          const editorDetails = lesson.codeEditorCount
+            ? ' | ' + lesson.codeEditorCount + ' code editor(s)' +
+              (lesson.codeEditorLanguages?.length ? ': ' + lesson.codeEditorLanguages.join(', ') : '')
+            : '';
           console.log('    [' + lesson.status.toUpperCase() + '] Lesson ' + lesson.id +
-            ' | ' + lesson.title + ' | ' + lesson.reason);
+            ' | ' + lesson.title + editorDetails + ' | ' + lesson.reason);
           for (const exercise of lesson.exercises || []) {
             if (exercise.status === 'complete') continue;
             console.log('      [' + exercise.status.toUpperCase() + '] ' +
