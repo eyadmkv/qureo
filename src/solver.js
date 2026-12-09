@@ -7,6 +7,7 @@ import { matchPythonAssessmentAnswers } from './pythonAutoAnswers.js';
 import { listRetrievedAssessmentAnswers, saveRetrievedAnswer } from './db.js';
 import { QureoLectureBrowser } from './qureoBrowser.js';
 import { solvePythonLecture } from './lectureSolver.js';
+import { solveLectureTalks } from './lectureTalks.js';
 import { loadCommunityAnswers, mergeCommunityAnswers } from './communityAnswers.js';
 import { loadSavedPythonLessonTalkArchive, syncPythonLessonTalkArchive } from './pythonLessonTalkArchive.js';
 
@@ -374,6 +375,21 @@ export async function markLectureCompleted(client, chapterId, lesson, dryRun, on
   let networkError = startError;
 
   if (startAccepted) {
+    // QUREO records a lesson as solved through the individual exercise records
+    // inside it, not through the lesson completion call alone. Without these
+    // the lesson looks finished in progress data while every exercise inside
+    // still reads as unattempted on the lesson page.
+    const talkResult = await solveLectureTalks(client, { chapterId, lessonId, dryRun, onProgress });
+    if (talkResult.unresolved.length) {
+      const detail = talkResult.unresolved
+        .map(item => (item.talk_id || 'unknown') + ' (' + (item.type || 'unknown') + ': ' + item.reason + ')')
+        .join(', ');
+      throw new Error(
+        'Lesson ' + lessonId + ' has exercise(s) that cannot be answered automatically: ' + detail +
+        '. The lesson was left unfinished so it does not read as solved with blank exercises.'
+      );
+    }
+
     try {
       response = await client.request(API_BASE + endpoint, requestOptions);
       networkError = null;
