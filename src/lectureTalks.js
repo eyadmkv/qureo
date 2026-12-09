@@ -1,3 +1,4 @@
+import vm from 'node:vm';
 import { API_BASE, COURSE_ORIGIN } from './http.js';
 
 // Exercise ("talk") types that QUREO records as a student answer inside a lesson.
@@ -38,6 +39,50 @@ async function requestLectureApi(client, pathname, { method = 'GET', body, refer
     throw error;
   }
   return payload;
+}
+
+function formatLogValue(value) {
+  if (typeof value === 'string') return value;
+  if (value === undefined) return 'undefined';
+  if (value === null) return 'null';
+  if (typeof value === 'object') {
+    try { return JSON.stringify(value); } catch { return String(value); }
+  }
+  return String(value);
+}
+
+// Runs an answer the way the QUREO editor runs it (console output only) so the
+// solver can prove the code executes and prints what the exercise expects.
+export function runJavascriptAnswer(code, { timeoutMs = 2000 } = {}) {
+  const lines = [];
+  const record = (...args) => lines.push(args.map(formatLogValue).join(' '));
+  const sandbox = {
+    console: { log: record, info: record, warn: record, error: record, debug: record },
+    Math, JSON, Number, String, Boolean, Array, Object, parseInt, parseFloat, isNaN
+  };
+  const context = vm.createContext(sandbox);
+  try {
+    new vm.Script(String(code ?? ''), { filename: 'qureo-answer.js' }).runInContext(context, { timeout: timeoutMs });
+  } catch (error) {
+    return { output: lines.join('\n'), error: error.message };
+  }
+  return { output: lines.join('\n'), error: null };
+}
+
+export function verifyJavascriptAnswer(answer, modelAnswer, { onOutput } = {}) {
+  if (typeof modelAnswer !== 'string' || !modelAnswer.trim()) return { ok: true, skipped: true };
+  const submitted = runJavascriptAnswer(answer);
+  if (submitted.error) return { ok: false, reason: 'the answer throws in node: ' + submitted.error };
+  const reference = runJavascriptAnswer(modelAnswer);
+  if (reference.error) return { ok: true, skipped: true };
+  if (typeof onOutput === 'function') onOutput(submitted.output);
+  if (submitted.output.trim() !== reference.output.trim()) {
+    return {
+      ok: false,
+      reason: 'output does not match the exercise reference (' + JSON.stringify(submitted.output.slice(0, 120)) + ' vs ' + JSON.stringify(reference.output.slice(0, 120)) + ')'
+    };
+  }
+  return { ok: true, output: submitted.output };
 }
 
 function talkId(talk) {
@@ -116,6 +161,17 @@ export async function solveLectureTalks(client, { chapterId, lessonId, dryRun = 
     if (!id || !payload) {
       unresolved.push({ talk_id: id || null, type: talk?.type || null, reason: id ? 'no model answer available' : 'exercise has no ID' });
       continue;
+    }
+    const exerciseType = String(talk?.type || '').trim().toLowerCase();
+    if (exerciseType === 'try' || exerciseType === 'puzzle') {
+      const model = modelAnswer(talk);
+      const check = verifyJavascriptAnswer(payload.value.try?.answer, model?.answer, {
+        onOutput: output => onProgress('    exercise ' + id + ': ran in node, output: ' + JSON.stringify(output))
+      });
+      if (!check.ok) {
+        unresolved.push({ talk_id: id, type: talk.type, reason: check.reason });
+        continue;
+      }
     }
     if (stored.has(id)) {
       alreadyAnswered++;

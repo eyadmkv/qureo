@@ -104,3 +104,23 @@ test('solveLectureTalks reports exercises it cannot answer instead of completing
   assert.equal(result.unresolved.length, 1);
   assert.equal(result.unresolved[0].talk_id, '555');
 });
+
+test('runJavascriptAnswer captures console output like the QUREO editor', async () => {
+  const { runJavascriptAnswer, verifyJavascriptAnswer } = await import('../src/lectureTalks.js');
+  assert.equal(runJavascriptAnswer('console.log(2 + 2);').output, '4');
+  assert.equal(runJavascriptAnswer('console.log("Hello");').output, 'Hello');
+  assert.match(runJavascriptAnswer('throw new Error("boom")').error, /boom/);
+  assert.equal(verifyJavascriptAnswer('console.log(2 + 2);', 'console.log(2 + 2);').ok, true);
+  const mismatch = verifyJavascriptAnswer('console.log(3);', 'console.log(4);');
+  assert.equal(mismatch.ok, false);
+  assert.match(mismatch.reason, /output does not match/);
+});
+
+test('solveLectureTalks refuses a code answer that does not run', async () => {
+  const broken = { id: 778, type: 'try', body: { codes: [{ lang: 'javascript', model_answer: 'console.log(;' }] } };
+  const client = fakeClient([broken]);
+  const result = await solveLectureTalks(client, { chapterId: 1, lessonId: 778 });
+  assert.equal(result.unresolved.length, 1);
+  assert.match(result.unresolved[0].reason, /throws in node/);
+  assert.equal(result.submitted, 0);
+});
