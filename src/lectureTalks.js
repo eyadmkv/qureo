@@ -137,10 +137,26 @@ export async function solveLectureTalks(client, { chapterId, lessonId, dryRun = 
   const lessonPath = '/lectures/' + encodeURIComponent(lessonId);
   const studentPath = '/students/lectures/' + encodeURIComponent(lessonId);
 
-  const lecturePayload = await requestLectureApi(client, lessonPath, { referer });
+  let lecturePayload;
+  try {
+    lecturePayload = await requestLectureApi(client, lessonPath, { referer });
+  } catch (error) {
+    // Some lessons have no API-readable exercise list (client-rendered content).
+    // There is nothing to record there, so keep the previous behaviour instead of
+    // blocking the lesson, but say so rather than claiming the exercises were done.
+    if (error.status === 404) {
+      onProgress('  lesson ' + lessonId + ': QUREO did not expose its exercises through the API; nothing recorded');
+      return { required: 0, submitted: 0, alreadyAnswered: 0, unresolved: [], unexposed: true };
+    }
+    throw error;
+  }
   const lecture = lecturePayload?.lecture ?? lecturePayload?.data?.lecture ?? lecturePayload;
-  if (String(lecture?.id ?? lecture?.lecture_id ?? '') !== String(lessonId)) {
-    throw new Error('QUREO did not return the expected lesson content for lesson ' + lessonId + '.');
+  if (String(lecture?.id ?? lecture?.lecture_id ?? '') !== String(lessonId) || !Array.isArray(lecturePayload?.talks)) {
+    // QUREO did not expose this lesson's exercise list through the API (some
+    // lessons are client-rendered only). There is nothing to record, so keep the
+    // previous behaviour but report it instead of implying the exercises are done.
+    onProgress('  lesson ' + lessonId + ': QUREO did not expose its exercises through the API; nothing recorded');
+    return { required: 0, submitted: 0, alreadyAnswered: 0, unresolved: [], unexposed: true };
   }
   const required = interactiveTalks(lecturePayload?.talks);
   if (!required.length) return { required: 0, submitted: 0, alreadyAnswered: 0, unresolved: [] };

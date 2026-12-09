@@ -426,6 +426,10 @@ test('initializes a lesson before opening the hidden browser after completion re
       method: 'PUT'
     },
     {
+      url: 'https://me-tp.qureo.education/api/study/lectures/511002030',
+      method: 'GET'
+    },
+    {
       url: 'https://me-tp.qureo.education/api/study/students/lectures/511002030/complete',
       method: 'PUT'
     }
@@ -461,6 +465,7 @@ test('does not open a browser when lesson initialization and completion succeed'
   );
   assert.deepEqual(requests.map(row => new URL(row.url).pathname), [
     '/api/study/students/lectures/511002010',
+    '/api/study/lectures/511002010',
     '/api/study/students/lectures/511002010/complete'
   ]);
 });
@@ -492,7 +497,7 @@ test('does not retry a completion 404 after browser initialization also fails', 
     ),
     error => error.code === 'LESSON_COMPLETION_FAILED' && error.status === 404
   );
-  assert.equal(directRequests, 2);
+  assert.equal(directRequests, 3);
 });
 
 test('completes a failed assessment attempt, harvests QUREO model answers, and retries the same chapter', async () => {
