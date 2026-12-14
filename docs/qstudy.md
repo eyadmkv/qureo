@@ -43,7 +43,7 @@ qstudy web
 
 QStudy serves the page at `http://127.0.0.1:4173` and opens your default browser. Keep the terminal running while you use it. Press **Ctrl+C** in that terminal to stop the server.
 
-The browser view includes QUREO chapter progress, the saved SPRIX curriculum snapshot, session-file status, cached questions, saved answers, captured study data, the latest QUREO solver checkpoint, and recent QUREO CLI commands. It refreshes the local snapshot automatically every ten seconds.
+The browser view includes QUREO chapter progress, the saved SPRIX curriculum snapshot, session-file status, cached questions, saved answers, captured study data, the latest QUREO solver checkpoint, recent QUREO CLI commands, and a Tools section for inspection, search, export, database checks, and answer-bank workflows. It refreshes the local snapshot automatically every ten seconds.
 
 ### Account controls
 
@@ -56,7 +56,7 @@ Passwords are sent directly to the selected platform login endpoint and are not 
 
 ### Solver controls
 
-Select JavaScript, Python, and/or SPRIX. QUREO targets run sequentially, and SPRIX runs alongside them when selected. You can preview the selected work, run one unfinished chapter, set a chapter limit, configure pauses, and enable Python guide matching.
+Select JavaScript Arabic, JavaScript English, Python, and/or SPRIX. QUREO targets run sequentially, and SPRIX runs alongside them when selected. You can preview the selected work, solve through a chapter or chapter range, run the first unfinished chapter only, set a chapter limit, configure pauses, and enable Python guide matching. QUREO English uses its own `answers/javascript_en.json` bank. The repository includes an empty template; add verified English question-ID answers before attempting a real solve. The solver stops when required answers are missing.
 
 A real solve requires a separate confirmation in the browser. The SPRIX course solver may submit tests for grading as part of its existing course-wide workflow, so inspect the dry-run output before starting a real run. The operation console shows worker output and task states. **Stop current run** terminates the selected worker process trees. An in-flight request may already have been accepted by the platform when the worker is stopped; sync and inspect progress before retrying.
 
@@ -84,6 +84,8 @@ qstudy solve
 The selector opens with **JavaScript** (QUREO) and **SPRIX** already selected. Press **Enter** to run both together. Use the arrow keys and **Space** to change the selection, including adding Python or running only one service. Press **Esc** or **q** to cancel.
 
 QUREO and SPRIX run as separate workers at the same time. Each advances independently according to its platform's response speed. If both QUREO courses are selected, they run sequentially within the QUREO worker to avoid overlapping writes to the shared local QUREO state. SPRIX continues running while QUREO works or waits for its per-chapter confirmation.
+
+A chapter target such as `qstudy solve to 10` or `qstudy solve till 10` applies to selected QUREO courses. `qstudy solve 3-10` selects an explicit chapter range. SPRIX retains its course-wide workflow.
 
 Before a real combined run, QStudy asks once for confirmation. SPRIX uses that confirmation and does not prompt again. QUREO retains its existing confirmation before each chapter. A failure in either worker is reported after both workers have stopped.
 
