@@ -147,11 +147,14 @@ export function buildDashboardSnapshot() {
         progress: sprix
       }
     },
-    answerBanks: {
-      javascript_ar: fs.existsSync(path.join(DATA_DIR, 'answers', 'javascript_ar.json')),
-      javascript_en: fs.existsSync(path.join(DATA_DIR, 'answers', 'javascript_en.json')),
-      python_short_ar: fs.existsSync(path.join(DATA_DIR, 'answers', 'python_short_ar.json'))
-    },
+    answerBanks: Object.fromEntries(['javascript_ar', 'javascript_en', 'python_short_ar'].map(courseId => {
+      const file = path.join(DATA_DIR, 'answers', courseId + '.json');
+      const bank = readJson(file);
+      return [courseId, {
+        installed: fs.existsSync(file),
+        answerCount: bank?.answers && typeof bank.answers === 'object' ? Object.keys(bank.answers).length : 0
+      }];
+    })),
     localData: {
       cachedQuestions: stats.apiQuestions,
       savedAnswers: stats.customAnswers,
@@ -582,7 +585,7 @@ function startToolCommand({ action, argument = '' }) {
     error.statusCode = 400;
     throw error;
   }
-  if (value.length > 256 || /[\u0000-\u001f\u007f]/u.test(value)) {
+  if (value.length > 256 || value.startsWith('-') || /[\u0000-\u001f\u007f]/u.test(value)) {
     const error = new Error('Tool arguments must be plain text up to 256 characters.');
     error.statusCode = 400;
     throw error;
@@ -828,8 +831,8 @@ async function handleRequest(request, response, html) {
           error.statusCode = 400;
           throw error;
         }
-        if (targetChapter.includes('-') && body.single) {
-          const error = new Error('Choose either a chapter range or first unfinished chapter only.');
+        if (targetChapter && body.single) {
+          const error = new Error('Choose either a chapter target or first unfinished chapter only.');
           error.statusCode = 400;
           throw error;
         }
