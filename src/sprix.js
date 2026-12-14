@@ -277,7 +277,8 @@ export function listSprixKeyCandidates() {
 export function listSprixPracticeQuestions() {
   const store = loadSprixStore();
   return store.questions
-    .filter(question => question.correctOption && Array.isArray(question.choices))
+    .filter(question => question.correctOption && Array.isArray(question.choices) &&
+      question.choices.some(choice => String(choice.label).toUpperCase() === String(question.correctOption).toUpperCase()))
     .map(question => ({
       id: String(question.id),
       lesson_title: question.lesson_title || '',
@@ -307,6 +308,7 @@ export function saveSprixReferenceKey(questionId, option, explanation = '') {
   }
   question.correctOption = normalizedOption;
   if (note) question.explanation = note;
+  else delete question.explanation;
   saveSprixStore(store);
   return { questionId: String(question.id), correctOption: normalizedOption };
 }
@@ -325,7 +327,7 @@ export function gradeSprixPracticeAnswer(questionId, option) {
   return {
     correct: selectedOption === question.correctOption,
     correctOption: question.correctOption,
-    explanation: question.explanation || ''
+    explanation: typeof question.explanation === 'string' ? question.explanation : ''
   };
 }
 
