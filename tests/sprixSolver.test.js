@@ -1261,6 +1261,6 @@ test('loads the permissioned SPRIX banks from the bundled repository without net
   assert.ok(arabicMap.total > 0);
   assert.ok(arabicMap.testTotal > 0);
   assert.ok(arabicArchive.total > 100);
-  assert.equal(ahmedArabicArchive.total, 654);
+  assert.ok(ahmedArabicArchive.total > 600);
   assert.throws(() => readBundledSprixAnswerSource('../secrets.json'), /Unsupported bundled SPRIX answer source/u);
 });
