@@ -120,6 +120,26 @@ test('dashboard refuses real solver runs without explicit confirmation', async t
   assert.equal((await jobResponse.json()).job, null);
 });
 
+test('dashboard rejects unknown tool actions without starting a worker', async t => {
+  const server = await startDashboardServer({ port: 0, open: false });
+  t.after(() => new Promise(resolve => server.close(resolve)));
+
+  const baseUrl = 'http://127.0.0.1:' + server.address().port;
+  const response = await fetch(baseUrl + '/api/tool', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Origin: baseUrl,
+      'Sec-Fetch-Site': 'same-origin'
+    },
+    body: JSON.stringify({ action: 'run-arbitrary-command', argument: 'whoami' })
+  });
+
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).error, /supported read-only tool/i);
+  assert.equal((await (await fetch(baseUrl + '/api/job')).json()).job, null);
+});
+
 test('dashboard rejects invalid chapter targets before starting a worker', async t => {
   const server = await startDashboardServer({ port: 0, open: false });
   t.after(() => new Promise(resolve => server.close(resolve)));
@@ -170,7 +190,7 @@ test('dashboard layout keeps navigation, responsive controls, and accessible sta
   assert.equal(new Set(ids).size, ids.length, 'dashboard element IDs should be unique');
 
   const navTargets = [...html.matchAll(/href="#([^"]+)"[^>]*data-nav-link/gu)].map(match => match[1]);
-  assert.equal(navTargets.length, 5);
+  assert.equal(navTargets.length, 6);
   for (const target of navTargets) {
     assert.ok(ids.includes(target), 'navigation target should exist: ' + target);
   }
@@ -194,6 +214,8 @@ test('dashboard avoids redundant KPI cards and generic solver filler', () => {
   assert.doesNotMatch(html, /Existing checkpoints remain|Execution behavior|Before you start/);
   assert.match(html, /QUREO chapter completion, SPRIX curriculum/);
   assert.match(html, /QUREO courses run one after another/);
+  assert.match(html, /id="toolAction"/);
+  assert.match(html, /id="runToolButton"/);
   assert.match(html, /id="targetJavascriptEnglish"/);
   assert.match(html, /id="targetChapter"/);
   assert.match(html, /QUREO English is selectable/);
