@@ -784,19 +784,26 @@ async function runSolve(courseId, chapterRange, options) {
 }
 
 configureSolveCommand(
-  program.command('solve [courseOrRange] [chapterRange]')
-    .description('Solve a selected QUREO course or use the Python shortcut')
-).action(async (courseOrRange, chapterRange, options) => {
-  const target = resolveSolveTarget(courseOrRange, chapterRange, options.course);
+  program.command('solve [courseOrRange] [chapterRange] [endChapter]')
+    .description('Solve a selected QUREO course through a chapter or use the Python shortcut')
+).action(async (courseOrRange, chapterRange, endChapter, options) => {
+  const target = resolveSolveTarget(courseOrRange, chapterRange, options.course, endChapter);
   await runSolve(target.courseId, target.targetChapter, options);
 });
 
 const python = program.command('python').description('Shortcuts for the QUREO Python course');
-configureSolveCommand(python.command('solve [chapterRange]')
-  .description('Solve remaining Python chapters using the local and community answer banks'), {
+configureSolveCommand(python.command('solve [chapterRange] [endChapter]')
+  .description('Solve Python chapters through a chapter or within a range'), {
   includeCourse: false
-}).action(async (chapterRange, options) => {
-  await runSolve(PYTHON_COURSE_ID, chapterRange, options);
+}).action(async (chapterRange, endChapter, options) => {
+  const keyword = String(chapterRange ?? '').toLowerCase();
+  if ((keyword === 'to' || keyword === 'till') && !endChapter) {
+    throw new Error('Add the chapter number after "to" or "till".');
+  }
+  if (endChapter !== undefined && keyword !== 'to' && keyword !== 'till') {
+    throw new Error('Use "qureo python solve to <chapter>" or "qureo python solve till <chapter>".');
+  }
+  await runSolve(PYTHON_COURSE_ID, keyword === 'to' || keyword === 'till' ? endChapter : chapterRange, options);
 });
 
 program.command('lessons <chapterId>')
