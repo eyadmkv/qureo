@@ -7,7 +7,7 @@ import { getStats, listApiCourses, listApiChapters } from './db.js';
 import { DATA_DIR, SESSION_PATH } from './paths.js';
 import { QureoHttpClient } from './http.js';
 import { SprixHttpClient } from './sprixHttp.js';
-import { captureSprixLesson, gradeSprixPracticeAnswer, listSprixPracticeQuestions, saveSprixReferenceKey } from './sprix.js';
+import { captureSprixLesson, gradeSprixPracticeAnswer, listSprixKeyCandidates, listSprixPracticeQuestions, saveSprixReferenceKey } from './sprix.js';
 
 const SOURCE_DIR = path.dirname(fileURLToPath(import.meta.url));
 const PROJECT_DIR = path.dirname(SOURCE_DIR);
@@ -806,7 +806,10 @@ async function handleRequest(request, response, html) {
 
   if (request.method === 'GET' && pathname === '/api/sprix-practice') {
     try {
-      sendJson(response, 200, { questions: listSprixPracticeQuestions() });
+      sendJson(response, 200, {
+        questions: listSprixPracticeQuestions(),
+        keyCandidates: listSprixKeyCandidates()
+      });
     } catch (error) {
       sendJson(response, 500, { error: 'Could not load local SPRIX practice questions.', detail: error.message });
     }
