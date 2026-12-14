@@ -1206,7 +1206,9 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
       const response = await fetch('/api/sprix-practice', { cache: 'no-store' });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error || 'Could not load SPRIX practice questions.');
-      sprixPracticeQuestions = Array.isArray(payload.questions) ? payload.questions : [];
+      const nextQuestions = Array.isArray(payload.questions) ? payload.questions : [];
+      if (JSON.stringify(nextQuestions) === JSON.stringify(sprixPracticeQuestions)) return;
+      sprixPracticeQuestions = nextQuestions;
       renderSprixPractice();
     }
 
