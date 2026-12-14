@@ -288,3 +288,46 @@ test('does not send a path-scoped cookie to a similarly prefixed path', async ()
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test('persists rotated QUREO cookies for a loaded session', async () => {
+  const originalFetch = globalThis.fetch;
+  let saves = 0;
+  globalThis.fetch = async () => new Response('ok', {
+    headers: { 'set-cookie': 'session=rotated; Path=/; Secure; HttpOnly' }
+  });
+  try {
+    const client = new QureoHttpClient();
+    client.persistSession = true;
+    client.saveSession = () => { saves++; };
+    await client.request('https://me-tp.qureo.education/', { method: 'GET' });
+    assert.equal(client.jar.header('https://me-tp.qureo.education/'), 'session=rotated');
+    assert.equal(saves, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('persists removal of expired QUREO cookies', async () => {
+  const originalFetch = globalThis.fetch;
+  let saves = 0;
+  globalThis.fetch = async () => new Response('ok');
+  try {
+    const client = new QureoHttpClient([{
+      name: 'expired',
+      value: 'old',
+      domain: 'me-tp.qureo.education',
+      hostOnly: true,
+      path: '/',
+      secure: true,
+      expires: Date.now() - 1000
+    }]);
+    client.persistSession = true;
+    client.saveSession = () => { saves++; };
+    await client.request('https://me-tp.qureo.education/', { method: 'GET' });
+    assert.equal(client.jar.cookies.length, 0);
+    assert.equal(saves, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
