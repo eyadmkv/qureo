@@ -262,6 +262,10 @@ export function listSprixKeyCandidates() {
       id: String(question.id),
       lesson_title: question.lesson_title || '',
       prompt: question.prompt || '',
+      choices: question.choices.map(choice => ({
+        label: String(choice.label || '').toUpperCase(),
+        text: String(choice.text || '')
+      })),
       hasReferenceKey: Boolean(question.correctOption)
     }));
 }
