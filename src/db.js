@@ -204,7 +204,12 @@ export function saveApiChapter(courseId, chapter, progress = null) {
     sequence_number=excluded.sequence_number,title=excluded.title,test_type=excluded.test_type,
     completed=excluded.completed,diamonds=excluded.diamonds,chapter_json=excluded.chapter_json,updated_at=excluded.updated_at`)
     .run(String(id), String(courseId), Number.isFinite(Number(chapter.seq)) ? Number(chapter.seq) : null,
-      chapter.name || chapter.title || '', chapter.test_type || '', progress?.completed_at ? 1 : 0,
+      chapter.name || chapter.title || '', chapter.test_type || '', (progress?.completed_at != null && progress.completed_at !== '' ||
+        progress?.is_completed === true || progress?.is_completed === 1 ||
+        progress?.completed === true || progress?.completed === 1 ||
+        (Number.isInteger(Number(chapter.question_count ?? progress?.question_count)) &&
+          Number(chapter.question_count ?? progress?.question_count) > 0 &&
+          Number(progress?.best_correct_count) >= Number(chapter.question_count ?? progress?.question_count))) ? 1 : 0,
       progress?.diamond ?? null, JSON.stringify({ chapter, progress }), new Date().toISOString());
 }
 
