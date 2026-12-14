@@ -846,7 +846,14 @@ export async function solveCourse(client, {
   });
 
   const previousCheckpoint = resume ? readSolveCheckpoint() : null;
-  if (isUncertainAssessmentCheckpoint(previousCheckpoint, courseId) && !retryUncertain) {
+  const checkpointChapter = chapters.find(chapter =>
+    String(chapter.id) === String(previousCheckpoint?.chapter_id ?? '')
+  );
+  const checkpointChapterCompleted = checkpointChapter
+    ? isCompleted(progressById.get(String(checkpointChapter.id)), checkpointChapter)
+    : false;
+  if (isUncertainAssessmentCheckpoint(previousCheckpoint, courseId) &&
+      !checkpointChapterCompleted && !retryUncertain) {
     const location = previousCheckpoint.chapter_sequence ?? previousCheckpoint.chapter_id ?? 'unknown';
     const error = new Error(
       `The previous run stopped during an assessment operation at chapter ${location} (${previousCheckpoint.stage}). ` +
