@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { DATA_DIR } from './paths.js';
+import { isRetryableNetworkError, isRetryableStatus, retryDelayMs as calculateRetryDelayMs, waitForRetry } from './retry.js';
 
 export const SPRIX_ORIGIN = 'https://egy.app.spx-learning-square.com';
 const SESSION_DIR = path.join(DATA_DIR, 'sprix');
