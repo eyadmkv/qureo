@@ -331,3 +331,50 @@ test('persists removal of expired QUREO cookies', async () => {
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test('retries a transient QUREO read response and honors Retry-After', async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls++;
+    if (calls === 1) return new Response('busy', {
+      status: 503,
+      headers: { 'retry-after': '0' }
+    });
+    return new Response('ok', { status: 200 });
+  };
+  try {
+    const client = new QureoHttpClient();
+    const response = await client.request('https://me-tp.qureo.education/api/study/students/me', {
+      method: 'GET',
+      maxRetries: 2,
+      retryDelayMs: 0
+    });
+    assert.equal(response.status, 200);
+    assert.equal(calls, 2);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('does not retry a failed QUREO state-changing request', async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls++;
+    return new Response('busy', { status: 503 });
+  };
+  try {
+    const client = new QureoHttpClient();
+    const response = await client.request('https://me-tp.qureo.education/api/study/students/chapters/1/test', {
+      method: 'PUT',
+      maxRetries: 5,
+      retryDelayMs: 0
+    });
+    assert.equal(response.status, 503);
+    assert.equal(calls, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
