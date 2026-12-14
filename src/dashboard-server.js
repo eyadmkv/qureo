@@ -7,7 +7,7 @@ import { getStats, listApiCourses, listApiChapters } from './db.js';
 import { DATA_DIR, SESSION_PATH } from './paths.js';
 import { QureoHttpClient } from './http.js';
 import { SprixHttpClient } from './sprixHttp.js';
-import { gradeSprixPracticeAnswer, listSprixPracticeQuestions, saveSprixReferenceKey } from './sprix.js';
+import { captureSprixLesson, gradeSprixPracticeAnswer, listSprixPracticeQuestions, saveSprixReferenceKey } from './sprix.js';
 
 const SOURCE_DIR = path.dirname(fileURLToPath(import.meta.url));
 const PROJECT_DIR = path.dirname(SOURCE_DIR);
@@ -18,7 +18,7 @@ const SPRIX_CURRICULUM_PATH = path.join(SPRIX_DIR, 'curriculum.json');
 const SPRIX_STUDY_PATH = path.join(SPRIX_DIR, 'study.json');
 const HISTORY_PATH = path.join(DATA_DIR, 'command-history.json');
 const CHECKPOINT_PATH = path.join(DATA_DIR, 'solve-checkpoint.json');
-const MAX_BODY_BYTES = 16 * 1024;
+const MAX_BODY_BYTES = 256 * 1024;
 const MAX_LOG_LINES = 600;
 const MAX_LOG_CHARS = 90000;
 const SOLVE_TARGETS = new Set(['javascript', 'javascript_en', 'python', 'sprix']);
@@ -819,7 +819,7 @@ async function handleRequest(request, response, html) {
   }
 
   if (request.method === 'POST' && pathname.startsWith('/api/')) {
-    if (!['/api/login', '/api/logout', '/api/sync', '/api/validate', '/api/solve', '/api/tool', '/api/answer', '/api/sprix-practice', '/api/sprix-key', '/api/stop'].includes(pathname)) {
+    if (!['/api/login', '/api/logout', '/api/sync', '/api/validate', '/api/solve', '/api/tool', '/api/answer', '/api/sprix-practice', '/api/sprix-key', '/api/sprix-capture', '/api/stop'].includes(pathname)) {
       sendJson(response, 405, { error: 'Method not allowed.' });
       return;
     }
@@ -977,6 +977,35 @@ async function handleRequest(request, response, html) {
         try {
           const result = gradeSprixPracticeAnswer(body.questionId, body.option);
           sendJson(response, 200, result);
+        } catch (error) {
+          error.statusCode = 400;
+          throw error;
+        }
+        return;
+      }
+
+      if (pathname === '/api/sprix-capture') {
+        if (isJobActive(currentJob)) {
+          const error = new Error('Wait for the current operation to finish before saving a SPRIX lesson.');
+          error.statusCode = 409;
+          throw error;
+        }
+        try {
+          const result = captureSprixLesson({
+            title: body.title,
+            unit: body.unit,
+            rawText: body.rawText,
+            source: 'dashboard'
+          });
+          sendJson(response, 201, {
+            capture: {
+              id: result.capture.id,
+              title: result.capture.title,
+              unit: result.capture.unit,
+              characterCount: result.capture.character_count,
+              questionCount: result.questions.length
+            }
+          });
         } catch (error) {
           error.statusCode = 400;
           throw error;
