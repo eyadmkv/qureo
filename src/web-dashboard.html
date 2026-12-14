@@ -943,6 +943,31 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
           </article>
           <article class="panel tool-secondary-panel">
             <div class="panel-head">
+              <h3 class="panel-title">Capture a SPRIX lesson</h3>
+              <span class="panel-note">Saved on this device</span>
+            </div>
+            <div class="solver-fields">
+              <label class="field">
+                <span class="field-label">Lesson title</span>
+                <input class="text-input" id="sprixCaptureTitle" type="text" maxlength="256" placeholder="Lesson title">
+              </label>
+              <label class="field">
+                <span class="field-label">Unit</span>
+                <input class="text-input" id="sprixCaptureUnit" type="text" maxlength="256" placeholder="Unit name">
+              </label>
+              <label class="field">
+                <span class="field-label">Lesson text</span>
+                <textarea class="text-input" id="sprixCaptureText" rows="7" maxlength="200000" placeholder="Paste the complete lesson text, including question prompts and choices"></textarea>
+              </label>
+            </div>
+            <p class="field-note">Capture requires at least 500 characters to reduce partial-page imports. Parsed questions become available for local reference keys and offline practice.</p>
+            <div class="button-row">
+              <button class="button primary" id="captureSprixLessonButton" type="button" data-disable-during-job>Save lesson</button>
+            </div>
+            <p class="field-note" id="sprixCaptureFeedback" role="status" aria-live="polite"></p>
+          </article>
+          <article class="panel tool-secondary-panel">
+            <div class="panel-head">
               <h3 class="panel-title">SPRIX offline practice</h3>
               <span class="panel-note">Local reference keys only</span>
             </div>
@@ -1474,6 +1499,34 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
       }, dryRun ? 'Dry run started.' : 'Solver started.');
     }
 
+    byId('captureSprixLessonButton').addEventListener('click', async () => {
+      const payload = {
+        title: byId('sprixCaptureTitle').value.trim(),
+        unit: byId('sprixCaptureUnit').value.trim(),
+        rawText: byId('sprixCaptureText').value
+      };
+      if (!payload.title || payload.rawText.trim().length < 500) {
+        toast('Enter a lesson title and at least 500 characters of lesson text.');
+        return;
+      }
+      try {
+        const response = await fetch('/api/sprix-capture', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || 'Could not save the SPRIX lesson.');
+        byId('sprixCaptureText').value = '';
+        byId('sprixCaptureFeedback').textContent =
+          'Saved ' + result.capture.title + ' with ' + result.capture.questionCount + ' question(s).';
+        toast('SPRIX lesson saved locally.');
+        await loadSprixPractice();
+      } catch (error) {
+        toast(error.message);
+        byId('sprixCaptureFeedback').textContent = error.message;
+      }
+    });
     byId('sprixPracticeQuestion').addEventListener('change', renderSprixPractice);
     byId('saveSprixKeyButton').addEventListener('click', async () => {
       const questionId = byId('sprixKeyQuestionId').value.trim();
