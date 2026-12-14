@@ -137,7 +137,7 @@ test('dashboard rejects unknown tool actions without starting a worker', async t
   });
 
   assert.equal(response.status, 400);
-  assert.match((await response.json()).error, /supported read-only tool/i);
+  assert.match((await response.json()).error, /supported tool action/i);
   assert.equal((await (await fetch(baseUrl + '/api/job')).json()).job, null);
 });
 
