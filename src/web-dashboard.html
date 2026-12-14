@@ -588,6 +588,10 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
           <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5M4 19h17"/><path d="m7 15 4-4 3 2 6-7"/></svg>
           <span>Progress</span>
         </a>
+        <a class="nav-link" href="#tools" data-nav-link>
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h4M7 13h10M7 17h6"/></svg>
+          <span>Tools</span>
+        </a>
         <a class="nav-link" href="#history" data-nav-link>
           <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16M4 10h16M4 15h10M4 20h7"/><circle cx="19" cy="18" r="3"/></svg>
           <span>Activity</span>
@@ -818,6 +822,58 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
 
             
           </div>
+        </section>
+
+        <section class="section-block" id="tools" data-nav-section data-section-name="Tools" aria-labelledby="toolsTitle">
+          <div class="section-heading">
+            <div>
+              <h2 id="toolsTitle">Tools</h2>
+              <p>Run the existing QUREO and SPRIX inspection, search, export, and answer-bank utilities.</p>
+            </div>
+          </div>
+          <article class="panel">
+            <div class="panel-head">
+              <h3 class="panel-title">Run a tool</h3>
+              <span class="panel-note">Local command worker</span>
+            </div>
+            <div class="solver-fields">
+              <label class="field">
+                <span class="field-label">Action</span>
+                <select class="text-input" id="toolAction">
+                  <optgroup label="QUREO">
+                    <option value="qureo-verify-preview">Verification preview</option>
+                    <option value="qureo-export">Export course data</option>
+                    <option value="qureo-progress">Progress</option>
+                    <option value="qureo-stats">Statistics</option>
+                    <option value="qureo-database-check">Database integrity check</option>
+                    <option value="qureo-community-sync">Sync community answer archive</option>
+                    <option value="qureo-search">Search local questions and answers</option>
+                    <option value="qureo-chapter">Inspect chapter</option>
+                    <option value="qureo-lessons">List chapter lessons</option>
+                    <option value="qureo-questions">Fetch chapter questions</option>
+                  </optgroup>
+                  <optgroup label="SPRIX">
+                    <option value="sprix-curriculum">Curriculum</option>
+                    <option value="sprix-progress">Progress</option>
+                    <option value="sprix-bank-status">Answer-bank status</option>
+                    <option value="sprix-bank-import-english">Import English answer bank</option>
+                    <option value="sprix-bank-import-arabic">Import Arabic answer bank</option>
+                    <option value="sprix-bank-harvest">Harvest questions</option>
+                    <option value="sprix-bank-build">Build local answer bank</option>
+                    <option value="sprix-search">Search local SPRIX data</option>
+                  </optgroup>
+                </select>
+              </label>
+              <label class="field">
+                <span class="field-label">Search term or ID</span>
+                <input class="text-input" id="toolArgument" type="text" maxlength="256" placeholder="Required only for search, chapter, lessons, or questions">
+              </label>
+            </div>
+            <p class="field-note">These actions use an explicit command allowlist and argument arrays. They do not submit assessment answers or change course progress. Imports and exports write local study files.</p>
+            <div class="button-row">
+              <button class="button primary" id="runToolButton" type="button" data-disable-during-job>Run tool</button>
+            </div>
+          </article>
         </section>
 
         <section class="section-block" id="operations" aria-labelledby="operationsTitle">
@@ -1263,6 +1319,20 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
       }, dryRun ? 'Dry run started.' : 'Solver started.');
     }
 
+    byId('runToolButton').addEventListener('click', async () => {
+      const action = byId('toolAction').value;
+      const argument = byId('toolArgument').value.trim();
+      const requiresArgument = ['qureo-search', 'qureo-chapter', 'qureo-lessons', 'qureo-questions', 'sprix-search'].includes(action);
+      if (requiresArgument && !argument) {
+        toast('Enter the search term or ID for this tool.');
+        return;
+      }
+      if (!requiresArgument && argument) {
+        toast('Clear the argument field for this action.');
+        return;
+      }
+      await runAction('/api/tool', { action, argument }, 'Tool started.');
+    });
     byId('previewSolveButton').addEventListener('click', () => launchSolve(true));
     byId('startSolveButton').addEventListener('click', () => launchSolve(false));
     byId('stopJobButton').addEventListener('click', () => {
