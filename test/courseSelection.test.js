@@ -24,6 +24,13 @@ test('lists supported cached and account courses without duplicates', () => {
   ]);
 });
 
+test('includes QUREO English when account course metadata is missing', () => {
+  assert.deepEqual(
+    listSolvableCourses([], [], courseId => courseId === 'javascript_en'),
+    [{ id: 'javascript_en', title: 'JavaScript English course' }]
+  );
+});
+
 test('resolves interactive course choices by number or exact ID', () => {
   const courses = [
     { id: 'javascript_ar', title: 'JavaScript course' },
