@@ -12,19 +12,17 @@ export const SPRIX_ARABIC_BLOCK_BANK_PATH = path.join(SPRIX_DIR, 'block-answer-b
 export const SPRIX_ARABIC_ARCHIVE_PATH = path.join(SPRIX_DIR, 'answer-archive-subject7.json');
 export const SPRIX_AHMED_ARABIC_ARCHIVE_PATH = path.join(SPRIX_DIR, 'answer-archive-ahmed-subject7.json');
 export const SPRIX_ENGLISH_ARCHIVE_PATH = path.join(SPRIX_DIR, 'answer-archive-subject3.json');
-const SPRIX_COMMUNITY_ANSWER_DIR = path.join(ROOT, 'answers', 'community', 'mohammad');
+const SPRIX_COMMUNITY_ANSWER_FILES = Object.freeze({
+  'spx_api_bank_subject3.json': path.join(ROOT, 'answers', 'community', 'mohammad', 'spx_api_bank_subject3.json'),
+  'answers_archive_subject3.json': path.join(ROOT, 'answers', 'community', 'mohammad', 'answers_archive_subject3.json'),
+  'spx_api_bank.json': path.join(ROOT, 'answers', 'community', 'mohammad', 'spx_api_bank.json'),
+  'answers_archive.json': path.join(ROOT, 'answers', 'community', 'mohammad', 'answers_archive.json'),
+  'financial_answers_ar.json': path.join(ROOT, 'answers', 'community', 'ahmed', 'financial_answers_ar.json')
+});
 
 export function readBundledSprixAnswerSource(fileName) {
-  const allowed = new Set([
-    'spx_api_bank_subject3.json',
-    'answers_archive_subject3.json',
-    'spx_api_bank.json',
-    'answers_archive.json',
-    'financial_answers_ar.json',
-    'financial_answers_ar.json'
-  ]);
-  if (!allowed.has(fileName)) throw new Error('Unsupported bundled SPRIX answer source: ' + fileName);
-  const filePath = path.join(SPRIX_COMMUNITY_ANSWER_DIR, fileName);
+  const filePath = SPRIX_COMMUNITY_ANSWER_FILES[fileName];
+  if (!filePath) throw new Error('Unsupported bundled SPRIX answer source: ' + fileName);
   return fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf8') : null;
 }
 
@@ -1802,14 +1800,20 @@ function registerBankCommands(sprix) {
         loadSprixAnswerSource('spx_api_bank.json', SPRIX_ARABIC_BLOCK_BANK_URL, 'The Arabic SPRIX API answer map', 30000),
         loadSprixAnswerSource('answers_archive.json', SPRIX_ARABIC_ARCHIVE_URL, 'The Arabic SPRIX answer archive', 30000)
       ]);
+      const ahmedArchiveSource = readBundledSprixAnswerSource('financial_answers_ar.json');
       const mapped = parseSprixBlockAnswerBank(mapSource, SPRIX_ARABIC_BLOCK_BANK_URL, 7);
       const archive = parseSprixAnswerArchive(archiveSource, SPRIX_ARABIC_ARCHIVE_URL);
+      const ahmedArchive = ahmedArchiveSource
+        ? parseSprixAnswerArchive(ahmedArchiveSource, 'Ahmed Ramey Arabic financial-literacy archive')
+        : null;
 
       saveSprixBlockAnswerBank(mapped, SPRIX_ARABIC_BLOCK_BANK_PATH);
       saveSprixArchiveBank(archive, SPRIX_ARABIC_ARCHIVE_PATH);
+      if (ahmedArchive) saveSprixArchiveBank(ahmedArchive, SPRIX_AHMED_ARABIC_ARCHIVE_PATH);
       console.log('Imported ' + mapped.total + ' Arabic subject-7 chapter block-answer mappings.');
       console.log('Imported ' + mapped.testTotal + ' Arabic subject-7 test-answer mappings.');
       console.log('Imported ' + archive.total + ' answered questions from the Arabic text archive.');
+      if (ahmedArchive) console.log('Imported ' + ahmedArchive.total + ' additional Arabic financial-literacy answers from Ahmed Ramey.');
       console.log('API map source: ' + mapped.source_url);
       console.log('Text archive source: ' + archive.source);
       console.log('Saved locally under: ' + SPRIX_DIR);
