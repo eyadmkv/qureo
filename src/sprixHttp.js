@@ -499,7 +499,20 @@ export class SprixHttpClient {
     const refreshed = mergeSetCookies(this.cookie, response);
     if (refreshed !== this.cookie) {
       this.cookie = refreshed;
-      if (this.persistSession) this.saveSession();
+      if (this.persistSession) {
+        if (this.cookie) {
+          this.saveSession();
+        } else {
+          SprixHttpClient.clearSession();
+          this.persistSession = false;
+        }
+      }
+      if (!this.cookie) {
+        throw new SprixHttpError('SPRIX cleared the session cookies. Sign in again before continuing.', {
+          code: 'AUTH_EXPIRED',
+          status: response.status
+        });
+      }
     }
 
     if ([301, 302, 303, 307, 308].includes(response.status)) {
