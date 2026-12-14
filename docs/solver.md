@@ -41,6 +41,7 @@ The solver starts at the first unfinished chapter and refuses to jump over an ea
 - \`--interactive\`: request confirmation before starting each selected chapter.
 - \`--no-skip-completed\`: allow completed chapters inside an explicit range to be selected again. QUREO may reject repeated assessments.
 - \`--no-resume\`: ignore the previous local checkpoint for the startup message. QUREO's server progress remains authoritative.
+- `--retry-uncertain`: permit a new assessment attempt after an interrupted assessment operation. Run `qureo verify` first and use this only after reconciling the account state.
 - \`--dry-run\`: inspect the selected work without submitting answers or completing lessons.
 
 ## Python course support
