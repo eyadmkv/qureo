@@ -67,7 +67,7 @@ function decodeHtmlEntities(value) {
     const hexadecimal = code[1]?.toLowerCase() === 'x';
     const point = Number.parseInt(code.slice(hexadecimal ? 2 : 1), hexadecimal ? 16 : 10);
     if (!Number.isInteger(point) || point <= 0 || point > 0x10ffff || (point >= 0xd800 && point <= 0xdfff)) {
-      return '\\uFFFD';
+      return '\uFFFD';
     }
     return String.fromCodePoint(point);
   });
