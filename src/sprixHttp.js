@@ -332,7 +332,7 @@ function mergeSetCookies(current, response) {
       if (separator < 0) continue;
       const key = attribute.slice(0, separator).trim().toLowerCase();
       const value = attribute.slice(separator + 1).trim();
-      if (key === 'max-age' && /^-?\\d+$/u.test(value)) {
+      if (key === 'max-age' && /^-?\d+$/u.test(value)) {
         const parsed = Number(value);
         if (Number.isSafeInteger(parsed)) maxAge = parsed;
       } else if (key === 'expires') {
