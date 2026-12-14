@@ -1790,7 +1790,7 @@ function registerBankCommands(sprix) {
       console.log('Saved locally: ' + SPRIX_ENGLISH_BLOCK_BANK_PATH);
       console.log('Saved locally: ' + SPRIX_ENGLISH_ARCHIVE_PATH);
       console.log('The solver validates mapped option IDs against live options and uses the text archive when no ID mapping exists.');
-      console.log('This third-party answer data is unverified and is stored locally only.');
+      console.log('The permissioned third-party source data is bundled in answers/community and installed locally for matching. Review dry-run results; its correctness is not independently verified.');
     });
 
   bank.command('import-arabic')
@@ -1818,7 +1818,7 @@ function registerBankCommands(sprix) {
       console.log('Text archive source: ' + archive.source);
       console.log('Saved locally under: ' + SPRIX_DIR);
       console.log('The solver validates every mapped option ID against the live question options before using it.');
-      console.log('The upstream answer data is third-party and unverified; it remains local and is not committed.');
+      console.log('The permissioned third-party source data is bundled in answers/community and installed locally for matching. Review dry-run results; its correctness is not independently verified.');
     });
 
   bank.command('status')
