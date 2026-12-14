@@ -27,12 +27,14 @@ test('lists supported cached and account courses without duplicates', () => {
 test('resolves interactive course choices by number or exact ID', () => {
   const courses = [
     { id: 'javascript_ar', title: 'JavaScript course' },
+    { id: 'javascript_en', title: 'JavaScript English course' },
     { id: 'python_short_ar', title: 'Python course' }
   ];
 
   assert.equal(resolveCourseChoice('1', courses).id, 'javascript_ar');
   assert.equal(resolveCourseChoice('2', courses).id, 'javascript_en');
   assert.equal(resolveCourseChoice('3', courses).id, 'python_short_ar');
+  assert.equal(resolveCourseChoice('javascript_en', courses).id, 'javascript_en');
   assert.equal(resolveCourseChoice('python_short_ar', courses).id, 'python_short_ar');
   assert.equal(resolveCourseChoice('4', courses), null);
   assert.equal(resolveCourseChoice('unknown', courses), null);
