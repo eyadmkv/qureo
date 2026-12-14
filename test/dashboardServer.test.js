@@ -236,6 +236,9 @@ test('dashboard avoids redundant KPI cards and generic solver filler', () => {
   assert.match(html, /QUREO chapter completion, SPRIX curriculum/);
   assert.match(html, /QUREO courses run one after another/);
   assert.match(html, /id="saveAnswerButton"/);
+  assert.match(html, /id="sprixPracticeQuestion"/);
+  assert.match(html, /id="saveSprixKeyButton"/);
+  assert.match(html, /id="checkSprixPracticeButton"/);
   assert.match(html, /Answer saved locally/);
   assert.match(html, /id="answerQuestionKey"/);
   assert.match(html, /id="toolAction"/);
