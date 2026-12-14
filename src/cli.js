@@ -103,9 +103,15 @@ function extractQuestion(item) {
   return { id: q.id, type: q.type || 'unknown', prompt: prompt || snippets.join('\n'), choices, snippets };
 }
 
-function isChapterCompleted(progress) {
-  return Boolean(progress?.completed_at || progress?.is_completed === true ||
-    progress?.completed === true || progress?.completed === 1);
+function isChapterCompleted(progress, chapter = null) {
+  const explicitlyCompleted = progress?.completed_at != null && progress.completed_at !== '' ||
+    progress?.is_completed === true || progress?.is_completed === 1 ||
+    progress?.completed === true || progress?.completed === 1;
+  const questionCount = Number(chapter?.question_count ?? progress?.question_count ?? 0);
+  const bestCorrectCount = Number(progress?.best_correct_count ?? 0);
+  return Boolean(explicitlyCompleted ||
+    (Number.isInteger(questionCount) && questionCount > 0 &&
+      Number.isFinite(bestCorrectCount) && bestCorrectCount >= questionCount));
 }
 
 function getChapterGemReward(progress) {
