@@ -1387,13 +1387,14 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
     function updateSolverSelection() {
       const selected = [
         byId('targetJavascript').checked,
+        byId('targetJavascriptEnglish').checked,
         byId('targetPython').checked,
         byId('targetSprix').checked
       ].filter(Boolean).length;
       byId('selectedTargets').textContent = selected + (selected === 1 ? ' target selected' : ' targets selected');
       byId('sprixWarning').hidden = !byId('targetSprix').checked;
     }
-    ['targetJavascript', 'targetPython', 'targetSprix'].forEach(id => {
+    ['targetJavascript', 'targetJavascriptEnglish', 'targetPython', 'targetSprix'].forEach(id => {
       byId(id).addEventListener('change', updateSolverSelection);
     });
     updateSolverSelection();
