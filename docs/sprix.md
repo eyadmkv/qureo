@@ -92,4 +92,4 @@ The previous local-only commands remain available for lesson text captures, offl
 
 ## Practice in the QStudy GUI
 
-The local browser dashboard includes a SPRIX lesson-capture and offline-practice panels. Paste a complete lesson (at least 500 characters), save it locally, add a reference key for one of its captured questions, then choose a saved question and check your answer. The dashboard sends only the question ID and selected option to the local server. It does not submit answers or progress to SPRIX.
+The local browser dashboard includes panels for SPRIX lesson capture and offline practice. Paste a complete lesson (at least 500 characters), save it locally, add a reference key for one of its captured questions, then choose a saved question and check your answer. The dashboard sends only the question ID and selected option to the local server. It does not submit answers or progress to SPRIX.
