@@ -228,7 +228,7 @@ test('syncs the bundled community answer bank without requiring network access',
     assert.equal(result.answerCount, 884);
     assert.equal(result.chapterCount, 143);
     assert.ok(fs.existsSync(outputPath));
-    assert.equal(JSON.parse(fs.readFileSync(outputPath, 'utf8'))['30001010'][0], 'choice');
+    assert.equal(JSON.parse(fs.readFileSync(outputPath, 'utf8'))['30001']['30001010'][0], 'choice');
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });
   }
