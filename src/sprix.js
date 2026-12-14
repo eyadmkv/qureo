@@ -254,6 +254,18 @@ function findQuestion(store, id) {
   return store.questions.find(question => String(question.id) === String(id));
 }
 
+export function listSprixKeyCandidates() {
+  const store = loadSprixStore();
+  return store.questions
+    .filter(question => Array.isArray(question.choices) && question.choices.length > 0)
+    .map(question => ({
+      id: String(question.id),
+      lesson_title: question.lesson_title || '',
+      prompt: question.prompt || '',
+      hasReferenceKey: Boolean(question.correctOption)
+    }));
+}
+
 export function listSprixPracticeQuestions() {
   const store = loadSprixStore();
   return store.questions
