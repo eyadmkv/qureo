@@ -251,7 +251,53 @@ function inspectClipboard() {
 }
 
 function findQuestion(store, id) {
-  return store.questions.find(question => question.id === id);
+  return store.questions.find(question => String(question.id) === String(id));
+}
+
+export function listSprixPracticeQuestions() {
+  const store = loadSprixStore();
+  return store.questions
+    .filter(question => question.correctOption && Array.isArray(question.choices))
+    .map(question => ({
+      id: String(question.id),
+      lesson_title: question.lesson_title || '',
+      unit: question.unit || '',
+      prompt: question.prompt || '',
+      choices: question.choices.map(choice => ({
+        label: String(choice.label || '').toUpperCase(),
+        text: String(choice.text || '')
+      }))
+    }));
+}
+
+export function saveSprixReferenceKey(questionId, option, explanation = '') {
+  const store = loadSprixStore();
+  const question = findQuestion(store, questionId);
+  if (!question) throw new Error('Question not found: ' + questionId);
+  const normalizedOption = String(option || '').trim().toUpperCase();
+  if (!['A', 'B', 'C', 'D'].includes(normalizedOption) ||
+      !question.choices.some(choice => String(choice.label).toUpperCase() === normalizedOption)) {
+    throw new Error('Choose an option that exists for this question (A-D).');
+  }
+  question.correctOption = normalizedOption;
+  if (String(explanation || '').trim()) question.explanation = String(explanation).trim();
+  saveSprixStore(store);
+  return { questionId: String(question.id), correctOption: normalizedOption };
+}
+
+export function gradeSprixPracticeAnswer(questionId, option) {
+  const store = loadSprixStore();
+  const question = findQuestion(store, questionId);
+  if (!question || !question.correctOption) throw new Error('No local reference key exists for this question.');
+  const selectedOption = String(option || '').trim().toUpperCase();
+  if (!question.choices.some(choice => String(choice.label).toUpperCase() === selectedOption)) {
+    throw new Error('Choose one of the available options.');
+  }
+  return {
+    correct: selectedOption === question.correctOption,
+    correctOption: question.correctOption,
+    explanation: question.explanation || ''
+  };
 }
 
 function printQuestion(question, includeKey = true) {
