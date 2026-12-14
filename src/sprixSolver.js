@@ -16,7 +16,7 @@ const SPRIX_COMMUNITY_ANSWER_FILES = Object.freeze({
   'spx_api_bank_subject3.json': path.join(ROOT, 'answers', 'community', 'mohammad', 'spx_api_bank_subject3.json'),
   'answers_archive_en.json': path.join(ROOT, 'answers', 'community', 'mohammad', 'answers_archive_en.json'),
   'spx_api_bank.json': path.join(ROOT, 'answers', 'community', 'mohammad', 'spx_api_bank.json'),
-  'answers_archive.json': path.join(ROOT, 'answers', 'community', 'mohammad', 'answers_archive.json'),
+  'answers_archive.json': path.join(ROOT, 'answers', 'community', 'mohammad', 'answers_archive_ar.json'),
   'financial_answers_ar.json': path.join(ROOT, 'answers', 'community', 'ahmed', 'financial_answers_ar.json')
 });
 
