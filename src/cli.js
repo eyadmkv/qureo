@@ -732,6 +732,7 @@ function configureSolveCommand(command, { includeCourse = true } = {}) {
     .option('--interactive', 'Ask before starting each chapter')
     .option('--no-skip-completed', 'Revisit completed chapters inside an explicit chapter range')
     .option('--no-resume', 'Ignore the previous local checkpoint')
+    .option('--retry-uncertain', 'Allow a new attempt after a previous assessment operation was interrupted')
     .option('--auto-answers', 'Download/cache the public Python guide and infer missing assessment mappings');
 }
 
@@ -772,6 +773,7 @@ async function runSolve(courseId, chapterRange, options) {
       shouldContinue: confirmChapter,
       skipCompleted: options.skipCompleted !== false,
       resume: options.resume !== false,
+      retryUncertain: Boolean(options.retryUncertain),
       autoAnswers: Boolean(options.autoAnswers),
       onProgress: message => console.log(message)
     });
