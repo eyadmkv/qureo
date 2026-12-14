@@ -13,6 +13,10 @@ export function listSolvableCourses(accountCourses = [], cachedCourses = [], sup
     }
   }
 
+  if (!merged.has('javascript_en') && supportsCourse('javascript_en')) {
+    merged.set('javascript_en', { id: 'javascript_en', title: 'JavaScript English course' });
+  }
+
   return [...merged.values()].filter(course => supportsCourse(course.id));
 }
 
