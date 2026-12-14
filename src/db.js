@@ -339,3 +339,14 @@ export function getStats() {
     publicPages: count('public_pages'), customAnswers: count('saved_answers')
   };
 }
+
+
+export function checkDatabaseIntegrity() {
+  const integrity = db.pragma('quick_check', { simple: true });
+  const foreignKeyViolations = db.pragma('foreign_key_check');
+  return {
+    ok: integrity === 'ok' && foreignKeyViolations.length === 0,
+    integrity,
+    foreignKeyViolations
+  };
+}
