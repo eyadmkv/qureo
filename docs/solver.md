@@ -82,3 +82,18 @@ The local checkpoint records the last observed course, chapter, lesson, question
 ## Answer bank
 
 The solver reads course-specific answer files from \`answers/<course_id>.json\`. Keep answer banks local and review them before use. A missing or incorrect answer can cause QUREO to reject a submission.
+
+ 
+## Assessment bootstrap submissions
+
+Temporary assessment answers used to retrieve QUREO's official model answers are disabled by default. When a Python question has no valid saved answer, the solver stops before starting the assessment and reports the missing question IDs.
+
+Use `qureo python solve --bootstrap-answers` only when you intentionally accept that temporary answers will be submitted to your real QUREO account. A bootstrap submission can consume an attempt and may affect the assessment score. The solver then reads the official result and retries only when it has recovered new verified answers. This option is available only for the Python course.
+
+## Network retries
+
+QUREO and SPRIX retry transient failures on GET requests only. The clients honor the HTTP `Retry-After` header, otherwise use bounded exponential backoff. Assessment submissions, lesson completion, and other state-changing requests are never automatically retried because the server may have processed a request before the connection failed.
+
+## Local database recovery
+
+QStudy creates a SQLite backup after database initialization and schema setup. If the main database fails SQLite's integrity check on the next launch, the damaged file and its sidecars are preserved with a timestamp and the last valid backup is restored. If no valid backup exists, the damaged file is preserved and a fresh database is initialized. Run `qureo database --check` to inspect SQLite integrity and foreign-key violations.
