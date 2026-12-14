@@ -17,9 +17,28 @@ const THEMES = {
   monochrome: ['37','37','37','90'], none: null
 };
 function readConfig() {
-  if (!fs.existsSync(CONFIG_PATH)) fs.writeFileSync(CONFIG_PATH, JSON.stringify(DEFAULT, null, 2) + '\n');
-  const value = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8'));
-  return { ...DEFAULT, ...value, dashboard: { ...DEFAULT.dashboard, ...(value.dashboard || {}) } };
+  fs.mkdirSync(DATA, { recursive: true });
+  if (!fs.existsSync(CONFIG_PATH)) {
+    fs.writeFileSync(CONFIG_PATH, JSON.stringify(DEFAULT, null, 2) + '\n');
+    return structuredClone(DEFAULT);
+  }
+  try {
+    const value = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8'));
+    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Configuration must be a JSON object.');
+    const config = { ...DEFAULT, ...value, dashboard: { ...DEFAULT.dashboard, ...(value.dashboard || {}) } };
+    if (!['auto','cyan','green','amber','monochrome','none'].includes(config.theme)) config.theme = DEFAULT.theme;
+    if (typeof config.progressBars !== 'boolean') config.progressBars = DEFAULT.progressBars;
+    if (typeof config.commandSuggestions !== 'boolean') config.commandSuggestions = DEFAULT.commandSuggestions;
+    if (!Number.isInteger(config.historyLimit) || config.historyLimit < 10 || config.historyLimit > 1000) config.historyLimit = DEFAULT.historyLimit;
+    if (typeof config.dashboard.compact !== 'boolean') config.dashboard.compact = DEFAULT.dashboard.compact;
+    return config;
+  } catch (error) {
+    const backup = CONFIG_PATH + '.invalid-' + Date.now();
+    fs.renameSync(CONFIG_PATH, backup);
+    fs.writeFileSync(CONFIG_PATH, JSON.stringify(DEFAULT, null, 2) + '\n');
+    console.error('Invalid qureo.config.json was moved to ' + backup + '. Default settings restored. ' + error.message);
+    return structuredClone(DEFAULT);
+  }
 }
 function writeConfig(value) {
   const tmp = CONFIG_PATH + '.tmp';
@@ -43,7 +62,10 @@ function heading(title, config) {
   console.log(paint('─'.repeat(34), 'primary', config));
 }
 function historyRows() {
-  try { return JSON.parse(fs.readFileSync(HISTORY_PATH, 'utf8')); } catch { return []; }
+  try {
+    const rows = JSON.parse(fs.readFileSync(HISTORY_PATH, 'utf8'));
+    return Array.isArray(rows) ? rows.filter(row => row && typeof row.command === 'string' && typeof row.at === 'string') : [];
+  } catch { return []; }
 }
 function recordHistory(args, config) {
   if (!args.length || ['history','completion'].includes(args[0])) return;
@@ -51,7 +73,9 @@ function recordHistory(args, config) {
   const rows = historyRows();
   rows.push({ command, at: new Date().toISOString() });
   fs.mkdirSync(DATA, { recursive: true });
-  fs.writeFileSync(HISTORY_PATH, JSON.stringify(rows.slice(-Math.max(10, config.historyLimit)), null, 2));
+  const temp = HISTORY_PATH + '.tmp';
+  fs.writeFileSync(temp, JSON.stringify(rows.slice(-Math.max(10, config.historyLimit)), null, 2) + '\n');
+  fs.renameSync(temp, HISTORY_PATH);
 }
 function distance(a, b) {
   const row = Array.from({ length: b.length + 1 }, (_, i) => i);
