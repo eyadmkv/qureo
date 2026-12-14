@@ -43,7 +43,7 @@ qstudy web
 
 QStudy serves the page at `http://127.0.0.1:4173` and opens your default browser. Keep the terminal running while you use it. Press **Ctrl+C** in that terminal to stop the server.
 
-The browser view includes QUREO chapter progress, the saved SPRIX curriculum snapshot, session-file status, cached questions, saved answers, captured study data, the latest QUREO solver checkpoint, recent QUREO CLI commands, and a Tools section for inspection, search, export, database checks, and answer-bank workflows. It refreshes the local snapshot automatically every ten seconds.
+The browser view includes QUREO chapter progress, the saved SPRIX curriculum snapshot, session-file status, cached questions, saved answers, captured study data, the latest QUREO solver checkpoint, recent QUREO CLI commands, a Tools section for inspection, search, export, database checks, and answer-bank workflows, plus a local QUREO answer editor. It refreshes the local snapshot automatically every ten seconds.
 
 ### Account controls
 
