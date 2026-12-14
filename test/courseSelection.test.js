@@ -6,6 +6,7 @@ test('lists supported cached and account courses without duplicates', () => {
   const courses = listSolvableCourses(
     [
       { content_id: 'javascript_ar', name: 'JavaScript course' },
+      { content_id: 'javascript_en', name: 'JavaScript English course' },
       { content_id: 'python_short_ar', name: 'Python course' },
       { content_id: 'javascript_trial_ar', name: 'JavaScript trial' }
     ],
@@ -18,6 +19,7 @@ test('lists supported cached and account courses without duplicates', () => {
 
   assert.deepEqual(courses, [
     { id: 'javascript_ar', title: 'JavaScript course' },
+    { id: 'javascript_en', title: 'JavaScript English course' },
     { id: 'python_short_ar', title: 'Python コース' }
   ]);
 });
@@ -29,9 +31,10 @@ test('resolves interactive course choices by number or exact ID', () => {
   ];
 
   assert.equal(resolveCourseChoice('1', courses).id, 'javascript_ar');
-  assert.equal(resolveCourseChoice('2', courses).id, 'python_short_ar');
+  assert.equal(resolveCourseChoice('2', courses).id, 'javascript_en');
+  assert.equal(resolveCourseChoice('3', courses).id, 'python_short_ar');
   assert.equal(resolveCourseChoice('python_short_ar', courses).id, 'python_short_ar');
-  assert.equal(resolveCourseChoice('3', courses), null);
+  assert.equal(resolveCourseChoice('4', courses), null);
   assert.equal(resolveCourseChoice('unknown', courses), null);
   assert.equal(resolveCourseChoice('', courses), null);
 });
