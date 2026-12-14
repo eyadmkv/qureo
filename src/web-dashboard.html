@@ -842,6 +842,15 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
                 <select class="text-input" id="toolAction">
                   <optgroup label="QUREO">
                     <option value="qureo-verify-preview">Verification preview</option>
+                    <option value="qureo-courses">List courses</option>
+                    <option value="qureo-me">Account profile</option>
+                    <option value="qureo-check">Session check</option>
+                    <option value="qureo-public-guide-sync">Sync public answer guides</option>
+                    <option value="qureo-python-guide-sync">Sync Python answer guide</option>
+                    <option value="qureo-python-guide-search">Search Python answer guide</option>
+                    <option value="qureo-result">Inspect chapter result</option>
+                    <option value="qureo-history">Command history</option>
+                    <option value="qureo-exercises">Saved exercises</option>
                     <option value="qureo-export">Export course data</option>
                     <option value="qureo-progress">Progress</option>
                     <option value="qureo-stats">Statistics</option>
@@ -854,6 +863,19 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
                   </optgroup>
                   <optgroup label="SPRIX">
                     <option value="sprix-curriculum">Curriculum</option>
+                    <option value="sprix-sync">Sync curriculum</option>
+                    <option value="sprix-catalog">Course catalog</option>
+                    <option value="sprix-status">Local study status</option>
+                    <option value="sprix-session-status">Session status</option>
+                    <option value="sprix-clipboard">Inspect clipboard</option>
+                    <option value="sprix-lessons">Captured lessons</option>
+                    <option value="sprix-lesson">Inspect captured lesson</option>
+                    <option value="sprix-questions">Captured questions</option>
+                    <option value="sprix-question">Inspect captured question</option>
+                    <option value="sprix-practice">Offline practice</option>
+                    <option value="sprix-export">Export local study data</option>
+                    <option value="sprix-chapter">Inspect live chapter</option>
+                    <option value="sprix-review-items">Inspect review items</option>
                     <option value="sprix-progress">Progress</option>
                     <option value="sprix-bank-status">Answer-bank status</option>
                     <option value="sprix-bank-import-english">Import English answer bank</option>
@@ -1393,12 +1415,16 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
     byId('runToolButton').addEventListener('click', async () => {
       const action = byId('toolAction').value;
       const argument = byId('toolArgument').value.trim();
-      const requiresArgument = ['qureo-search', 'qureo-chapter', 'qureo-lessons', 'qureo-questions', 'sprix-search'].includes(action);
+      const requiresArgument = [
+        'qureo-python-guide-search', 'qureo-result', 'qureo-search', 'qureo-chapter', 'qureo-lessons', 'qureo-questions',
+        'sprix-lesson', 'sprix-question', 'sprix-chapter', 'sprix-review-items', 'sprix-search'
+      ].includes(action);
+      const optionalArgument = action === 'sprix-practice';
       if (requiresArgument && !argument) {
         toast('Enter the search term or ID for this tool.');
         return;
       }
-      if (!requiresArgument && argument) {
+      if (!requiresArgument && !optionalArgument && argument) {
         toast('Clear the argument field for this action.');
         return;
       }
