@@ -45,8 +45,9 @@ test('overview exposes local summaries without session contents', () => {
   assert.equal(typeof overview.generatedAt, 'string');
   assert.equal(typeof overview.services.qureo.sessionStored, 'boolean');
   assert.equal(typeof overview.services.sprix.sessionStored, 'boolean');
-  assert.equal(typeof overview.answerBanks.javascript_ar, 'boolean');
-  assert.equal(typeof overview.answerBanks.javascript_en, 'boolean');
+  assert.equal(typeof overview.answerBanks.javascript_ar.installed, 'boolean');
+  assert.equal(typeof overview.answerBanks.javascript_en.installed, 'boolean');
+  assert.equal(typeof overview.answerBanks.javascript_en.answerCount, 'number');
   assert.ok(Array.isArray(overview.services.qureo.courses));
   assert.ok(Array.isArray(overview.recentActivity));
   assert.equal(typeof overview.localData.cachedQuestions, 'number');
