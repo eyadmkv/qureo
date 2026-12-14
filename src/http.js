@@ -55,7 +55,7 @@ function parseSetCookie(header, requestUrl) {
     const [name, ...valueParts] = raw.trim().split('=');
     const key = name.toLowerCase();
     const value = valueParts.join('=').trim();
-    if (key === 'domain' && value) { cookie.domain = value.replace(/^\\./, '').toLowerCase(); cookie.hostOnly = false; }
+    if (key === 'domain' && value) { cookie.domain = value.replace(/^\./, '').toLowerCase(); cookie.hostOnly = false; }
     if (key === 'path' && value.startsWith('/')) cookie.path = value;
     if (key === 'secure') cookie.secure = true;
     if (key === 'samesite') {
@@ -64,7 +64,7 @@ function parseSetCookie(header, requestUrl) {
         cookie.sameSite = sameSite[0].toUpperCase() + sameSite.slice(1);
       }
     }
-    if (key === 'max-age' && /^-?\\d+$/u.test(value)) {
+    if (key === 'max-age' && /^-?\d+$/u.test(value)) {
       const seconds = Number(value);
       if (Number.isSafeInteger(seconds)) maxAgeExpiry = Date.now() + Math.max(0, seconds) * 1000;
     }
