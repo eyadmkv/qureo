@@ -82,7 +82,9 @@ sprix login
 | `qstudy dashboard` | Show combined QUREO and SPRIX progress and local data |
 | `qstudy web` | Start the local browser dashboard at `http://127.0.0.1:4173` |
 | `qstudy sync` / `status` | Refresh both platforms or validate both saved sessions |
-| `qstudy solve` | Choose JavaScript, Python and/or SPRIX from an interactive checklist |
+| `qstudy solve` | Choose JavaScript Arabic/English, Python and/or SPRIX from an interactive checklist |
+| `qstudy solve to 10` / `till 10` | Solve selected QUREO courses through a chapter |
+| `qstudy solve 3-10` | Solve a selected QUREO chapter range |
 | `qstudy solve --dry-run` | Preview selected solvers without submitting answers |
 | `qstudy qureo <command>` / `qstudy sprix <command>` | Run existing service commands through the unified entry point |
 | `qureo login` / `logout` | Create or remove the QUREO session; remains available directly |
@@ -98,6 +100,8 @@ sprix login
 | `qureo answer save ...` | Save a personal answer or solution note |
 | `qureo answers sync-community` | Download the public community answer archive into ignored local data for fallback matching |
 | `qureo solve [range]` | Choose a course interactively, then run the chapter solver |
+| `qureo solve to 10` / `till 10` | Solve through a selected QUREO chapter |
+| `qureo solve --course javascript_en` | Select the QUREO English JavaScript course |
 | `qureo python solve [range]` / `qureo solve python [range]` | Solve the Python course directly, refreshing the community fallback archive automatically and using the cached copy offline |
 | `qureo dashboard` | Show local cache and progress summary |
 | `qureo status` / `doctor` | Inspect local setup and connectivity |
