@@ -52,7 +52,6 @@ const TOOL_ACTIONS = Object.freeze({
   'sprix-lesson': { service: 'sprix', label: 'SPRIX captured lesson', args: ['lesson'], requiresArgument: true },
   'sprix-questions': { service: 'sprix', label: 'SPRIX captured questions', args: ['questions'] },
   'sprix-question': { service: 'sprix', label: 'SPRIX captured question', args: ['question'], requiresArgument: true },
-  'sprix-practice': { service: 'sprix', label: 'SPRIX offline practice', args: ['practice'], optionalArgument: true },
   'sprix-export': { service: 'sprix', label: 'SPRIX local export', args: ['export'] },
   'sprix-chapter': { service: 'sprix', label: 'SPRIX chapter details', args: ['chapter'], requiresArgument: true },
   'sprix-review-items': { service: 'sprix', label: 'SPRIX review items', args: ['review', 'items'], requiresArgument: true },
