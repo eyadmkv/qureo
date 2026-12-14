@@ -304,3 +304,47 @@ test('clears persisted SPRIX sessions when the server expires every cookie', asy
     SprixHttpClient.clearSession = originalClear;
   }
 });
+
+
+test('retries transient SPRIX GET responses and honors Retry-After', async () => {
+  let calls = 0;
+  const http = new SprixHttpClient({
+    cookie: 'session=x',
+    fetchImpl: async () => {
+      calls++;
+      if (calls === 1) return new Response('busy', {
+        status: 503,
+        headers: { 'retry-after': '0' }
+      });
+      return new Response(JSON.stringify({ success: true, data: [] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' }
+      });
+    }
+  });
+  const result = await http.request('/api/v1/subjects', {
+    method: 'GET',
+    retryDelayMs: 0
+  });
+  assert.deepEqual(result.data, []);
+  assert.equal(calls, 2);
+});
+
+test('does not retry a failed SPRIX state-changing request', async () => {
+  let calls = 0;
+  const http = new SprixHttpClient({
+    cookie: 'session=x',
+    fetchImpl: async () => {
+      calls++;
+      return new Response('{}', { status: 503 });
+    }
+  });
+  await assert.rejects(
+    () => http.request('/api/v1/chapters/120/complete', {
+      method: 'PUT',
+      retryDelayMs: 0
+    }),
+    error => error.code === 'HTTP_ERROR'
+  );
+  assert.equal(calls, 1);
+});
