@@ -224,7 +224,7 @@ program.command('me')
         const progressRows = asArray(progressRaw);
         const progressById = new Map(progressRows.map(row => [String(row.chapter_id), row]));
         const completed = chapters.filter(chapter =>
-          isChapterCompleted(progressById.get(String(chapter.id)))
+          isChapterCompleted(progressById.get(String(chapter.id)), chapter)
         );
         const inProgress = chapters.filter(chapter => {
           const row = progressById.get(String(chapter.id));
