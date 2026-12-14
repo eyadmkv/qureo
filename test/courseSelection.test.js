@@ -37,7 +37,8 @@ test('resolves interactive course choices by number or exact ID', () => {
 });
 
 test('uses concise labels for the supported JavaScript and Python courses', () => {
-  assert.equal(displayCourseName({ id: 'javascript_ar', title: 'JavaScript course' }), 'JavaScript');
+  assert.equal(displayCourseName({ id: 'javascript_ar', title: 'JavaScript course' }), 'JavaScript (Arabic)');
+  assert.equal(displayCourseName({ id: 'javascript_en', title: 'JavaScript course' }), 'JavaScript (English)');
   assert.equal(displayCourseName({ id: 'python_short_ar', title: 'Python コース' }), 'Python');
   assert.equal(displayCourseName({ id: 'other', title: 'Other course' }), 'Other course');
 });
