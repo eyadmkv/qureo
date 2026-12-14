@@ -897,7 +897,7 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
               </label>
               <label class="field">
                 <span class="field-label">Search term or ID</span>
-                <input class="text-input" id="toolArgument" type="text" maxlength="256" placeholder="Required only for search, chapter, lessons, or questions">
+                <input class="text-input" id="toolArgument" type="text" maxlength="256" placeholder="Enter a search term or ID when the selected action requires one">
               </label>
             </div>
             <p class="field-note">These actions use an explicit command allowlist and argument arrays. They do not submit assessment answers or change course progress. Imports and exports write local study files.</p>
@@ -1637,12 +1637,11 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
         'qureo-python-guide-search', 'qureo-result', 'qureo-search', 'qureo-chapter', 'qureo-lessons', 'qureo-questions',
         'sprix-lesson', 'sprix-question', 'sprix-chapter', 'sprix-review-items', 'sprix-search'
       ].includes(action);
-      const optionalArgument = false;
       if (requiresArgument && !argument) {
         toast('Enter the search term or ID for this tool.');
         return;
       }
-      if (!requiresArgument && !optionalArgument && argument) {
+      if (!requiresArgument && argument) {
         toast('Clear the argument field for this action.');
         return;
       }
