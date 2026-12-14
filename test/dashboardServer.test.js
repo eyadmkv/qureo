@@ -141,6 +141,41 @@ test('dashboard validates local answer submissions before starting a worker', as
   assert.equal((await (await fetch(baseUrl + '/api/job')).json()).job, null);
 });
 
+test('dashboard exposes SPRIX practice questions without answer keys', async t => {
+  const server = await startDashboardServer({ port: 0, open: false });
+  t.after(() => new Promise(resolve => server.close(resolve)));
+
+  const response = await fetch('http://127.0.0.1:' + server.address().port + '/api/sprix-practice');
+  assert.equal(response.status, 200);
+  const payload = await response.json();
+  assert.ok(Array.isArray(payload.questions));
+  for (const question of payload.questions) {
+    assert.equal(Object.hasOwn(question, 'correctOption'), false);
+  }
+});
+
+test('dashboard rejects SPRIX practice mutations for unknown local questions', async t => {
+  const server = await startDashboardServer({ port: 0, open: false });
+  t.after(() => new Promise(resolve => server.close(resolve)));
+
+  const baseUrl = 'http://127.0.0.1:' + server.address().port;
+  for (const [pathname, body] of [
+    ['/api/sprix-practice', { questionId: 'missing', option: 'A' }],
+    ['/api/sprix-key', { questionId: 'missing', option: 'A' }]
+  ]) {
+    const response = await fetch(baseUrl + pathname, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: baseUrl,
+        'Sec-Fetch-Site': 'same-origin'
+      },
+      body: JSON.stringify(body)
+    });
+    assert.equal(response.status, 400);
+  }
+});
+
 test('dashboard rejects unknown tool actions without starting a worker', async t => {
   const server = await startDashboardServer({ port: 0, open: false });
   t.after(() => new Promise(resolve => server.close(resolve)));
