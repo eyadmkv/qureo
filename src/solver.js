@@ -325,6 +325,16 @@ function readSolveCheckpoint() {
   }
 }
 
+export function isUncertainAssessmentCheckpoint(checkpoint, courseId) {
+  if (!checkpoint || checkpoint.course_id !== courseId || checkpoint.state === 'completed') return false;
+  return new Set([
+    'assessment-initializing',
+    'assessment-initialized',
+    'question-submitting',
+    'question-submitted'
+  ]).has(checkpoint.stage);
+}
+
 function writeSolveCheckpoint(value) {
   fs.mkdirSync(DATA_DIR, { recursive: true });
   const temporaryPath = CHECKPOINT_PATH + '.tmp';
@@ -652,6 +662,12 @@ export async function solveChapter(client, chapter, chapterMeta, questions, answ
     }
 
     const result = resultPayload?.result || resultPayload;
+    onCheckpoint({
+      stage: 'assessment-result-received',
+      attempt_number: attempt,
+      result_correct_count: result?.correct_count ?? null,
+      questions_submitted_in_chapter: totalSubmitted
+    });
     const rawCorrectCount = result?.correct_count;
     const resultCount = rawCorrectCount === undefined || rawCorrectCount === null || rawCorrectCount === ''
       ? null
@@ -737,6 +753,7 @@ export async function solveCourse(client, {
   interactive = false,
   shouldContinue = async () => true,
   resume = true,
+  retryUncertain = false,
   autoAnswers = false,
   onProgress = message => console.log(message)
 } = {}) {
@@ -829,6 +846,16 @@ export async function solveCourse(client, {
   });
 
   const previousCheckpoint = resume ? readSolveCheckpoint() : null;
+  if (isUncertainAssessmentCheckpoint(previousCheckpoint, courseId) && !retryUncertain) {
+    const location = previousCheckpoint.chapter_sequence ?? previousCheckpoint.chapter_id ?? 'unknown';
+    const error = new Error(
+      `The previous run stopped during an assessment operation at chapter ${location} (${previousCheckpoint.stage}). ` +
+      `Check QUREO with: qureo verify --course ${courseId} --chapter ${previousCheckpoint.chapter_id || location}. ` +
+      'After reconciling the account state, use --retry-uncertain only if a new assessment attempt is intentional.'
+    );
+    error.code = 'UNCERTAIN_ASSESSMENT_STATE';
+    throw error;
+  }
   if (previousCheckpoint?.course_id === courseId && previousCheckpoint.state !== 'completed') {
     const location = previousCheckpoint.chapter_sequence ?? previousCheckpoint.chapter_id ?? 'unknown';
     onProgress(`Resume checkpoint found at chapter ${location}, stage ${previousCheckpoint.stage || 'unknown'}. Rechecking QUREO progress before continuing.`);
