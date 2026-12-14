@@ -244,3 +244,47 @@ test('uses QUREO exact Run code button and exercise card selectors', () => {
   assert.match(script, /exactIdButtons/u);
   assert.doesNotThrow(() => new Function(script));
 });
+
+
+test('honors Max-Age over Expires regardless of attribute order', async () => {
+  const originalFetch = globalThis.fetch;
+  const headers = [
+    'session=future; Max-Age=3600; Expires=Thu, 01 Jan 1970 00:00:00 GMT',
+    'deleted=old; Expires=Fri, 01 Jan 2038 00:00:00 GMT; Max-Age=-1'
+  ];
+  globalThis.fetch = async () => new Response('ok', {
+    headers: { 'set-cookie': headers.shift() }
+  });
+  try {
+    const client = new QureoHttpClient();
+    await client.request('https://me-tp.qureo.education/', { method: 'GET' });
+    assert.equal(client.jar.header('https://me-tp.qureo.education/'), 'session=future');
+    await client.request('https://me-tp.qureo.education/', { method: 'GET' });
+    assert.equal(client.jar.header('https://me-tp.qureo.education/'), 'session=future');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('does not send a path-scoped cookie to a similarly prefixed path', async () => {
+  const originalFetch = globalThis.fetch;
+  const captured = [];
+  let requestCount = 0;
+  globalThis.fetch = async (_url, options) => {
+    captured.push(new Headers(options.headers).get('cookie'));
+    requestCount++;
+    return requestCount === 1
+      ? new Response('ok', { headers: { 'set-cookie': 'scoped=value; Path=/api' } })
+      : new Response('ok');
+  };
+  try {
+    const client = new QureoHttpClient();
+    await client.request('https://me-tp.qureo.education/', { method: 'GET' });
+    await client.request('https://me-tp.qureo.education/api/chapters', { method: 'GET' });
+    await client.request('https://me-tp.qureo.education/apix/chapters', { method: 'GET' });
+    assert.equal(captured[1], 'scoped=value');
+    assert.equal(captured[2], null);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
