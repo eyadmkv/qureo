@@ -28,12 +28,15 @@ test('recognizes completed chapters from best_correct_count when the count is co
 });
 
 test('uses a live choice option when a stale description answer is stored', () => {
-  const prepared = prepareQuestionAnswer({
+  const question = {
     question: { id: 511021030, type: 'choice' },
     choices: [{ id: 5110210302 }, { id: 5110210301 }]
-  }, {
+  };
+  const answers = {
     '511021030': { type: 'description', answer_code: 'print(1)' }
-  });
+  };
+  assert.equal(prepareQuestionAnswer(question, answers), null);
+  const prepared = prepareQuestionAnswer(question, answers, { allowBootstrap: true });
 
   assert.deepEqual(prepared, {
     answer: { type: 'choice', choice_id: 5110210302 },
@@ -42,12 +45,15 @@ test('uses a live choice option when a stale description answer is stored', () =
 });
 
 test('uses a temporary description when a stale choice answer is stored', () => {
-  const prepared = prepareQuestionAnswer({
+  const question = {
     question: { id: 511021050, type: 'description' },
     choices: []
-  }, {
+  };
+  const answers = {
     '511021050': { type: 'choice', choice_id: 5110210501 }
-  });
+  };
+  assert.equal(prepareQuestionAnswer(question, answers), null);
+  const prepared = prepareQuestionAnswer(question, answers, { allowBootstrap: true });
 
   assert.deepEqual(prepared, {
     answer: { type: 'description', answer_code: 'print(1)' },
@@ -56,10 +62,12 @@ test('uses a temporary description when a stale choice answer is stored', () => 
 });
 
 test('uses the first available option when a question type is omitted but choices exist', () => {
-  const prepared = prepareQuestionAnswer({
+  const question = {
     question: { id: 511021060 },
     choices: [{ id: 5110210602 }, { id: 5110210601 }]
-  }, {});
+  };
+  assert.equal(prepareQuestionAnswer(question, {}), null);
+  const prepared = prepareQuestionAnswer(question, {}, { allowBootstrap: true });
 
   assert.deepEqual(prepared, {
     answer: { type: 'choice', choice_id: 5110210602 },
@@ -143,6 +151,7 @@ test('completes a type-safe bootstrap attempt, harvests official answers, and re
     {
       dryRun: false,
       lessonsAlreadyCompleted: true,
+      allowBootstrapAnswers: true,
       onProgress: () => {},
       persistRetrievedAnswer: record => {
         persisted.push(record);
