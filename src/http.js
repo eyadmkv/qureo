@@ -49,11 +49,13 @@ function parseSetCookie(header, requestUrl) {
     name: first.slice(0, split).trim(), value: first.slice(split + 1).trim(),
     domain: url.hostname, hostOnly: true, path: '/', secure: false, expires: null
   };
+  let maxAgeExpiry = null;
+  let expiresAttribute = null;
   for (const raw of attrs) {
     const [name, ...valueParts] = raw.trim().split('=');
     const key = name.toLowerCase();
     const value = valueParts.join('=').trim();
-    if (key === 'domain' && value) { cookie.domain = value.replace(/^\./, '').toLowerCase(); cookie.hostOnly = false; }
+    if (key === 'domain' && value) { cookie.domain = value.replace(/^\\./, '').toLowerCase(); cookie.hostOnly = false; }
     if (key === 'path' && value.startsWith('/')) cookie.path = value;
     if (key === 'secure') cookie.secure = true;
     if (key === 'samesite') {
@@ -62,9 +64,16 @@ function parseSetCookie(header, requestUrl) {
         cookie.sameSite = sameSite[0].toUpperCase() + sameSite.slice(1);
       }
     }
-    if (key === 'max-age') cookie.expires = Date.now() + Math.max(0, Number(value) || 0) * 1000;
-    if (key === 'expires' && value) { const date = Date.parse(value); if (Number.isFinite(date)) cookie.expires = date; }
+    if (key === 'max-age' && /^-?\\d+$/u.test(value)) {
+      const seconds = Number(value);
+      if (Number.isSafeInteger(seconds)) maxAgeExpiry = Date.now() + Math.max(0, seconds) * 1000;
+    }
+    if (key === 'expires' && value) {
+      const date = Date.parse(value);
+      if (Number.isFinite(date)) expiresAttribute = date;
+    }
   }
+  cookie.expires = maxAgeExpiry ?? expiresAttribute;
   return cookie;
 }
 
@@ -262,7 +271,9 @@ export class QureoHttpClient {
 
   saveSession(metadata = {}) {
     const payload = JSON.stringify({ version: 1, savedAt: new Date().toISOString(), cookies: this.jar.cookies, metadata });
-    fs.writeFileSync(SESSION_PATH, protect(payload), { encoding: 'utf8', mode: 0o600 });
+    const temporaryPath = SESSION_PATH + '.tmp';
+    fs.writeFileSync(temporaryPath, protect(payload), { encoding: 'utf8', mode: 0o600 });
+    fs.renameSync(temporaryPath, SESSION_PATH);
   }
 
   static loadSession() {
