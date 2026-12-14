@@ -84,6 +84,12 @@ export function createSolvePlan(selected, { dryRun = false, targetChapter = null
   const validIds = new Set(SOLVE_OPTIONS.map(option => option.id));
   const unknown = [...selectedIds].filter(id => !validIds.has(id));
   if (unknown.length) throw new Error('Unknown solve target(s): ' + unknown.join(', '));
+  if (targetChapter && !SOLVE_OPTIONS.some(option => selectedIds.has(option.id) && option.service === 'QUREO')) {
+    throw new Error('A chapter target can only be used with a QUREO course.');
+  }
+  if (targetChapter && !/^\d+(?:\s*-\s*\d+)?$/u.test(String(targetChapter))) {
+    throw new Error('Chapter target must be a positive chapter number or ascending range.');
+  }
 
   return SOLVE_OPTIONS.filter(option => selectedIds.has(option.id)).map(option => {
     let service;
