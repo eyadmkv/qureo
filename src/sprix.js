@@ -149,8 +149,12 @@ export function saveSprixStore(store) {
 
 export function captureSprixLesson({ title, unit = '', rawText, source = 'clipboard', allowShort = false }) {
   const cleanTitle = String(title || '').trim();
+  const cleanUnit = String(unit || '').trim();
   const body = String(rawText || '').trim();
   if (!cleanTitle) throw new Error('Lesson title is required. Use --title "اسم الدرس".');
+  if (cleanTitle.length > 256 || cleanUnit.length > 256) {
+    throw new Error('Lesson title and unit must be 256 characters or fewer.');
+  }
   if (body.length < 40) {
     throw new Error('Captured text is too short. Copy the lesson content, then run the capture command again.');
   }
@@ -164,7 +168,7 @@ export function captureSprixLesson({ title, unit = '', rawText, source = 'clipbo
   if (body.length > 2_000_000) throw new Error('Captured lesson exceeds the 2 MB limit.');
 
   const store = loadSprixStore();
-  const normalizedUnit = normalizeSprixText(unit);
+  const normalizedUnit = normalizeSprixText(cleanUnit);
   const normalizedTitle = normalizeSprixText(cleanTitle);
   const captureId = 'lesson_' + digest(normalizedUnit + '|' + normalizedTitle);
   const questions = parseSprixQuestions(body);
@@ -176,7 +180,7 @@ export function captureSprixLesson({ title, unit = '', rawText, source = 'clipbo
   const capture = {
     id: captureId,
     title: cleanTitle,
-    unit: String(unit || '').trim(),
+    unit: cleanUnit,
     source,
     source_url: SUBJECT_URL,
     captured_at: new Date().toISOString(),
