@@ -76,7 +76,9 @@ class CookieJar {
       const cookie = parseSetCookie(header, url);
       if (!cookie) continue;
       this.cookies = this.cookies.filter(c => !(c.name === cookie.name && c.domain === cookie.domain && c.path === cookie.path));
-      if (!header.toLowerCase().includes('max-age=0') && !/expires=Thu, 01 Jan 1970/i.test(header)) this.cookies.push(cookie);
+      const expired = /(?:^|;)\s*max-age\s*=\s*0(?:;|$)/i.test(header) ||
+        (cookie.expires !== null && cookie.expires <= Date.now());
+      if (!expired) this.cookies.push(cookie);
     }
   }
   header(url) {
