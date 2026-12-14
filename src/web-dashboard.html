@@ -1079,9 +1079,12 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
         : 'No saved curriculum snapshot';
 
       renderCourses(qureo.courses);
-      byId('englishBankStatus').textContent = data.answerBanks?.javascript_en
-        ? 'QUREO English answer bank: installed. Review its coverage before a real run.'
-        : 'QUREO English is selectable. Its local answer bank is missing, so solving will stop safely until answers/javascript_en.json is populated.';
+      const englishBank = data.answerBanks?.javascript_en;
+      byId('englishBankStatus').textContent = !englishBank?.installed
+        ? 'QUREO English is selectable. Its local answer bank is missing, so solving will stop safely until answers/javascript_en.json is added.'
+        : englishBank.answerCount
+          ? 'QUREO English answer bank: ' + number(englishBank.answerCount) + ' saved answer(s). Missing or ambiguous questions still stop safely.'
+          : 'QUREO English answer-bank template is installed but empty. Add verified English question IDs and answers before solving.';
       renderUnits(progress);
       renderLocalData(data.localData);
       renderCheckpoint(data.checkpoint);
@@ -1260,8 +1263,8 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
       if (targetChapter && !/^\d+(?:\s*-\s*\d+)?$/u.test(targetChapter)) {
         throw new Error('Enter a chapter number or range, for example 10 or 3-10.');
       }
-      if (targetChapter.includes('-') && byId('singleChapter').checked) {
-        throw new Error('Choose either a chapter range or first unfinished chapter only.');
+      if (targetChapter && byId('singleChapter').checked) {
+        throw new Error('Choose either a chapter target or first unfinished chapter only.');
       }
       if (targetChapter && !targets.some(target => target !== 'sprix')) {
         throw new Error('Select a QUREO course to use a chapter target.');
