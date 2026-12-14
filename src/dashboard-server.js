@@ -654,7 +654,7 @@ function startToolCommand({ action, argument = '' }) {
     error.statusCode = 400;
     throw error;
   }
-  if (!tool.requiresArgument && !tool.optionalArgument && value) {
+  if (!tool.requiresArgument && value) {
     const error = new Error('This tool does not accept an additional argument.');
     error.statusCode = 400;
     throw error;
