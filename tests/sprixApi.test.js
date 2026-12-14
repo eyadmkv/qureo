@@ -282,3 +282,25 @@ test('SPRIX cookie refresh honors Max-Age over Expires', async () => {
   await expiredMaxAge.request('/api/v1/subjects');
   assert.equal(expiredMaxAge.cookie, 'keep=yes');
 });
+
+
+test('clears persisted SPRIX sessions when the server expires every cookie', async () => {
+  const originalClear = SprixHttpClient.clearSession;
+  let clearCalls = 0;
+  SprixHttpClient.clearSession = () => { clearCalls++; };
+  try {
+    const client = new SprixHttpClient({
+      cookie: 'session=old',
+      fetchImpl: async () => new Response('{}', {
+        headers: { 'set-cookie': 'session=; Max-Age=0' }
+      })
+    });
+    client.persistSession = true;
+    await assert.rejects(() => client.request('/api/v1/subjects'), error => error.code === 'AUTH_EXPIRED');
+    assert.equal(client.cookie, '');
+    assert.equal(client.persistSession, false);
+    assert.equal(clearCalls, 1);
+  } finally {
+    SprixHttpClient.clearSession = originalClear;
+  }
+});
