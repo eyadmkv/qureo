@@ -463,7 +463,14 @@ export class SprixHttpClient {
     if (fs.existsSync(SESSION_PATH)) fs.rmSync(SESSION_PATH, { force: true });
   }
 
-  async request(apiPath, { method = 'GET', body, referer, headers = {} } = {}) {
+  async request(apiPath, {
+    method = 'GET',
+    body,
+    referer,
+    headers = {},
+    maxRetries = 2,
+    retryDelayMs = 250
+  } = {}) {
     const url = new URL(apiPath, this.origin + '/');
     if (url.origin !== this.origin || !url.pathname.startsWith('/api/v1/')) {
       throw new Error('Blocked SPRIX request outside this origin and /api/v1/.');
@@ -473,27 +480,46 @@ export class SprixHttpClient {
     if (method === 'GET' && body !== undefined) throw new Error('GET requests cannot include a body.');
 
     let response;
-    try {
-      response = await this.fetchImpl(url.href, {
-        method,
-        headers: {
-          Accept: 'application/json, text/plain, */*',
-          Origin: this.origin,
-          Referer: referer || this.origin + '/dashboard',
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0.0.0 Safari/537.36',
-          ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
-          ...headers,
-          Cookie: this.cookie
-        },
-        body: body === undefined ? undefined : JSON.stringify(body),
-        redirect: 'manual',
-        signal: AbortSignal.timeout(this.timeoutMs)
-      });
-    } catch (error) {
-      const timeout = error?.name === 'TimeoutError' || error?.name === 'AbortError';
-      throw new SprixHttpError(timeout
-        ? 'SPRIX request timed out: ' + method + ' ' + url.pathname
-        : 'SPRIX network request failed: ' + error.message, { code: timeout ? 'TIMEOUT' : 'NETWORK_ERROR' });
+    const retries = method === 'GET'
+      ? Math.min(5, Math.max(0, Number.isInteger(maxRetries) ? maxRetries : 2))
+      : 0;
+    const baseDelay = Math.min(5000, Math.max(0, Number(retryDelayMs) || 250));
+    for (let attempt = 0; ; attempt++) {
+      try {
+        response = await this.fetchImpl(url.href, {
+          method,
+          headers: {
+            Accept: 'application/json, text/plain, */*',
+            Origin: this.origin,
+            Referer: referer || this.origin + '/dashboard',
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0.0.0 Safari/537.36',
+            ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+            ...headers,
+            Cookie: this.cookie
+          },
+          body: body === undefined ? undefined : JSON.stringify(body),
+          redirect: 'manual',
+          signal: AbortSignal.timeout(this.timeoutMs)
+        });
+      } catch (error) {
+        const timeout = error?.name === 'TimeoutError' || error?.name === 'AbortError';
+        if (attempt < retries && isRetryableNetworkError(error)) {
+          await waitForRetry(calculateRetryDelayMs(null, attempt, baseDelay));
+          continue;
+        }
+        throw new SprixHttpError(timeout
+          ? 'SPRIX request timed out: ' + method + ' ' + url.pathname
+          : 'SPRIX network request failed: ' + error.message, {
+          code: timeout ? 'TIMEOUT' : 'NETWORK_ERROR'
+        });
+      }
+      if (attempt < retries && isRetryableStatus(response.status)) {
+        const delay = calculateRetryDelayMs(response, attempt, baseDelay);
+        await response.body?.cancel().catch(() => {});
+        await waitForRetry(delay);
+        continue;
+      }
+      break;
     }
 
     const refreshed = mergeSetCookies(this.cookie, response);
