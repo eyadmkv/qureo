@@ -581,7 +581,8 @@ function startSaveAnswer({ questionKey, question, answerType, answerText, explan
     throw error;
   }
   if (key.length > 128 || prompt.length > 2000 || !['code', 'text', 'choice'].includes(type) ||
-      !answer.trim() || answer.length > 6000 || note.length > 2000 || sourceUrl.length > 1024) {
+      !answer.trim() || answer.length > 6000 || note.length > 2000 || sourceUrl.length > 1024 ||
+      [key, prompt, answer, note, sourceUrl].some(value => value.includes('\0'))) {
     const error = new Error('Check the answer type and field lengths. Answers are limited to 6,000 characters.');
     error.statusCode = 400;
     throw error;
