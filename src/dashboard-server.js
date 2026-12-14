@@ -567,6 +567,53 @@ function startSolve({ targets, options }) {
   return job;
 }
 
+function startSaveAnswer({ questionKey, question, answerType, answerText, explanation, source }) {
+  const key = String(questionKey || '').trim();
+  const prompt = String(question || '').trim();
+  const type = String(answerType || '').trim();
+  const answer = String(answerText || '');
+  const note = String(explanation || '');
+  const sourceUrl = String(source || '').trim();
+
+  if (!key && !prompt) {
+    const error = new Error('Enter a QUREO question ID or its prompt.');
+    error.statusCode = 400;
+    throw error;
+  }
+  if (key.length > 128 || prompt.length > 2000 || !['code', 'text', 'choice'].includes(type) ||
+      !answer.trim() || answer.length > 6000 || note.length > 2000 || sourceUrl.length > 1024) {
+    const error = new Error('Check the answer type and field lengths. Answers are limited to 6,000 characters.');
+    error.statusCode = 400;
+    throw error;
+  }
+  if (sourceUrl) {
+    let parsed;
+    try { parsed = new URL(sourceUrl); } catch {
+      const error = new Error('Source must be a valid HTTP or HTTPS URL.');
+      error.statusCode = 400;
+      throw error;
+    }
+    if (!['http:', 'https:'].includes(parsed.protocol)) {
+      const error = new Error('Source must be a valid HTTP or HTTPS URL.');
+      error.statusCode = 400;
+      throw error;
+    }
+  }
+
+  const args = ['answer', 'save', '--answer=' + answer, '--type=' + type];
+  if (key) args.push('--question-key=' + key);
+  if (prompt) args.push('--question=' + prompt);
+  if (note) args.push('--explanation=' + note);
+  if (sourceUrl) args.push('--source=' + sourceUrl);
+
+  const job = createJob('answer-save', { details: key || prompt.slice(0, 80) });
+  startJob(job, async () => {
+    const code = await runChild(job, 'qureo', args, 'Save QUREO answer');
+    if (code !== 0) throw new Error('Could not save the answer. See the operation log.');
+  });
+  return job;
+}
+
 function startToolCommand({ action, argument = '' }) {
   const tool = TOOL_ACTIONS[action];
   if (!tool) {
@@ -740,7 +787,7 @@ async function handleRequest(request, response, html) {
   }
 
   if (request.method === 'POST' && pathname.startsWith('/api/')) {
-    if (!['/api/login', '/api/logout', '/api/sync', '/api/validate', '/api/solve', '/api/tool', '/api/stop'].includes(pathname)) {
+    if (!['/api/login', '/api/logout', '/api/sync', '/api/validate', '/api/solve', '/api/tool', '/api/answer', '/api/stop'].includes(pathname)) {
       sendJson(response, 405, { error: 'Method not allowed.' });
       return;
     }
@@ -877,6 +924,19 @@ async function handleRequest(request, response, html) {
         const action = String(body.action || '');
         const argument = String(body.argument || '');
         const job = startToolCommand({ action, argument });
+        sendJson(response, 202, { job: publicJob(job) });
+        return;
+      }
+
+      if (pathname === '/api/answer') {
+        const job = startSaveAnswer({
+          questionKey: body.questionKey,
+          question: body.question,
+          answerType: body.answerType,
+          answerText: body.answerText,
+          explanation: body.explanation,
+          source: body.source
+        });
         sendJson(response, 202, { job: publicJob(job) });
         return;
       }
