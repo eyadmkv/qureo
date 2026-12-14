@@ -175,10 +175,6 @@ export class QureoHttpClient {
         }
         break;
       }
-      if (this.persistSession && JSON.stringify(this.jar.cookies) !== previousCookies) {
-        this.saveSession();
-      }
-
       const location = response.headers.get('location');
       const isRedirect = [301, 302, 303, 307, 308].includes(response.status) && location;
       if (!isRedirect || redirectMode === 'manual') return response;
