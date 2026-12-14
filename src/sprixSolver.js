@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline/promises';
 import { stdin, stdout } from 'node:process';
-import { DATA_DIR } from './paths.js';
+import { DATA_DIR, ROOT } from './paths.js';
 import { SprixHttpClient } from './sprixHttp.js';
 
 const SPRIX_DIR = path.join(DATA_DIR, 'sprix');
@@ -11,6 +11,31 @@ export const SPRIX_ENGLISH_BLOCK_BANK_PATH = path.join(SPRIX_DIR, 'block-answer-
 export const SPRIX_ARABIC_BLOCK_BANK_PATH = path.join(SPRIX_DIR, 'block-answer-bank-subject7.json');
 export const SPRIX_ARABIC_ARCHIVE_PATH = path.join(SPRIX_DIR, 'answer-archive-subject7.json');
 export const SPRIX_ENGLISH_ARCHIVE_PATH = path.join(SPRIX_DIR, 'answer-archive-subject3.json');
+const SPRIX_COMMUNITY_ANSWER_DIR = path.join(ROOT, 'answers', 'community', 'mohammad');
+
+export function readBundledSprixAnswerSource(fileName) {
+  const allowed = new Set([
+    'spx_api_bank_subject3.json',
+    'answers_archive_subject3.json',
+    'spx_api_bank.json',
+    'answers_archive.json'
+  ]);
+  if (!allowed.has(fileName)) throw new Error('Unsupported bundled SPRIX answer source: ' + fileName);
+  const filePath = path.join(SPRIX_COMMUNITY_ANSWER_DIR, fileName);
+  return fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf8') : null;
+}
+
+async function loadSprixAnswerSource(fileName, url, label, timeout = 20000) {
+  const bundled = readBundledSprixAnswerSource(fileName);
+  if (bundled !== null) return bundled;
+  const response = await fetch(url, {
+    headers: { Accept: 'application/json' },
+    signal: AbortSignal.timeout(timeout)
+  });
+  if (!response.ok) throw new Error(label + ' download failed (HTTP ' + response.status + ').');
+  return response.text();
+}
+
 const SPRIX_ANSWER_SOURCE_BASE_URL = 'https://raw.githubusercontent.com/kky84rgkjy-maker/mohammad/9e73d17e0667c6eb8f358ceda53c2abec2e9a7db';
 const SPRIX_ENGLISH_BLOCK_BANK_URL = SPRIX_ANSWER_SOURCE_BASE_URL + '/spx_api_bank_subject3.json';
 const SPRIX_ENGLISH_ARCHIVE_URL = SPRIX_ANSWER_SOURCE_BASE_URL + '/answers_archive_subject3.json';
@@ -1739,26 +1764,9 @@ function registerBankCommands(sprix) {
   bank.command('import-english')
     .description('Download the public English Financial Literacy subject-3 ID maps and text archive into the ignored local data directory')
     .action(async () => {
-      const [mapResponse, archiveResponse] = await Promise.all([
-        fetch(SPRIX_ENGLISH_BLOCK_BANK_URL, {
-          headers: { Accept: 'application/json' },
-          signal: AbortSignal.timeout(20000)
-        }),
-        fetch(SPRIX_ENGLISH_ARCHIVE_URL, {
-          headers: { Accept: 'application/json' },
-          signal: AbortSignal.timeout(20000)
-        })
-      ]);
-      if (!mapResponse.ok) {
-        throw new Error('The public English SPRIX answer map download failed (HTTP ' + mapResponse.status + ').');
-      }
-      if (!archiveResponse.ok) {
-        throw new Error('The public English SPRIX answer archive download failed (HTTP ' + archiveResponse.status + ').');
-      }
-
       const [mapSource, archiveSource] = await Promise.all([
-        mapResponse.text(),
-        archiveResponse.text()
+        loadSprixAnswerSource('spx_api_bank_subject3.json', SPRIX_ENGLISH_BLOCK_BANK_URL, 'The English SPRIX answer map'),
+        loadSprixAnswerSource('answers_archive_subject3.json', SPRIX_ENGLISH_ARCHIVE_URL, 'The English SPRIX answer archive')
       ]);
       const imported = parseSprixBlockAnswerBank(mapSource, SPRIX_ENGLISH_BLOCK_BANK_URL);
       const archive = parseSprixAnswerArchive(archiveSource, SPRIX_ENGLISH_ARCHIVE_URL);
@@ -1778,31 +1786,15 @@ function registerBankCommands(sprix) {
   bank.command('import-arabic')
     .description('Download the Arabic subject-7 API answer map and question-text archive into the ignored local data directory')
     .action(async () => {
-      const fetchSource = async (url, label) => {
-        let response;
-        try {
-          response = await fetch(url, {
-            headers: { Accept: 'application/json' },
-            signal: AbortSignal.timeout(30000)
-          });
-        } catch (error) {
-          throw new Error('Could not download ' + label + ': ' + error.message);
-        }
-        if (!response.ok) {
-          throw new Error(label + ' download failed (HTTP ' + response.status + ').');
-        }
-        return response.text();
-      };
-
       const [mapSource, archiveSource] = await Promise.all([
-        fetchSource(SPRIX_ARABIC_BLOCK_BANK_URL, 'the Arabic SPRIX API answer map'),
-        fetchSource(SPRIX_ARABIC_ARCHIVE_URL, 'the Arabic SPRIX answer archive')
+        loadSprixAnswerSource('spx_api_bank.json', SPRIX_ARABIC_BLOCK_BANK_URL, 'The Arabic SPRIX API answer map', 30000),
+        loadSprixAnswerSource('answers_archive.json', SPRIX_ARABIC_ARCHIVE_URL, 'The Arabic SPRIX answer archive', 30000)
       ]);
       const mapped = parseSprixBlockAnswerBank(mapSource, SPRIX_ARABIC_BLOCK_BANK_URL, 7);
       const archive = parseSprixAnswerArchive(archiveSource, SPRIX_ARABIC_ARCHIVE_URL);
 
       saveSprixBlockAnswerBank(mapped, SPRIX_ARABIC_BLOCK_BANK_PATH);
-      saveSprixBlockAnswerBank(archive, SPRIX_ARABIC_ARCHIVE_PATH);
+      saveSprixArchiveBank(archive, SPRIX_ARABIC_ARCHIVE_PATH);
       console.log('Imported ' + mapped.total + ' Arabic subject-7 chapter block-answer mappings.');
       console.log('Imported ' + mapped.testTotal + ' Arabic subject-7 test-answer mappings.');
       console.log('Imported ' + archive.total + ' answered questions from the Arabic text archive.');
