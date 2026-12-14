@@ -88,3 +88,8 @@ The standalone `sprix` command now supports live curriculum, chapter, review and
 Start with the [SPRIX API CLI guide](sprix-api.md) to sign in using your Login ID and password, inspect live course data, harvest chapter and review source material without a userscript, and use explicit confirmed actions. Passwords are prompted securely and not stored. Session cookies are encrypted locally with Windows DPAPI. Commands that submit answers, complete lessons/reviews, or open/submit tests require `--yes`.
 
 The previous local-only commands remain available for lesson text captures, offline question review, personal reference keys, and practice.
+
+
+## Practice in the QStudy GUI
+
+The local browser dashboard includes a SPRIX offline-practice panel. Capture questions, save a verified A-D reference key with an optional explanation, then choose a saved question and check your answer. The dashboard sends only the question ID and selected option to the local server. It does not submit answers or progress to SPRIX.
