@@ -514,6 +514,19 @@ export class SprixHttpClient {
           code: timeout ? 'TIMEOUT' : 'NETWORK_ERROR'
         });
       }
+      const refreshedDuringRetry = mergeSetCookies(this.cookie, response);
+      if (refreshedDuringRetry !== this.cookie) {
+        this.cookie = refreshedDuringRetry;
+        if (this.persistSession && this.cookie) this.saveSession();
+        if (!this.cookie) {
+          if (this.persistSession) SprixHttpClient.clearSession();
+          this.persistSession = false;
+          throw new SprixHttpError('SPRIX cleared the session cookies. Sign in again before continuing.', {
+            code: 'AUTH_EXPIRED',
+            status: response.status
+          });
+        }
+      }
       if (attempt < retries && isRetryableStatus(response.status)) {
         const delay = calculateRetryDelayMs(response, attempt, baseDelay);
         await response.body?.cancel().catch(() => {});
