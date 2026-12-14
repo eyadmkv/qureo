@@ -570,7 +570,7 @@ function startSolve({ targets, options }) {
 function startToolCommand({ action, argument = '' }) {
   const tool = TOOL_ACTIONS[action];
   if (!tool) {
-    const error = new Error('Choose a supported read-only tool action.');
+    const error = new Error('Choose a supported tool action.');
     error.statusCode = 400;
     throw error;
   }
