@@ -1014,10 +1014,10 @@ answers.command('sync')
 
 
 answers.command('sync-community')
-  .description('Download the third-party QUREO answer archive into ignored local data for ID-validated fallback matching')
+  .description('Install the bundled community QUREO answer archive into ignored local data for ID-validated fallback matching')
   .action(async () => {
     console.log('Source: https://github.com/kky84rgkjy-maker/mohammad/blob/main/qureo_answers.json');
-    console.log('Downloading the pinned public archive. The source data stays in ignored local data and is not copied into the repository.');
+    console.log('Using the permissioned answer bank bundled in answers/community. Installing a local copy for offline solver fallback.');
     const result = await syncCommunityAnswers();
     console.log(`Saved ${result.answerCount} answer(s) across ${result.chapterCount} chapter groups.`);
     console.log(`Types: ${result.choiceCount} choice | ${result.descriptionCount} code`);
