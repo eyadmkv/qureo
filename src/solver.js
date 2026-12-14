@@ -8,7 +8,7 @@ import { listRetrievedAssessmentAnswers, saveRetrievedAnswer } from './db.js';
 import { QureoLectureBrowser } from './qureoBrowser.js';
 import { solvePythonLecture } from './lectureSolver.js';
 import { solveLectureTalks } from './lectureTalks.js';
-import { loadCommunityAnswers, mergeCommunityAnswers } from './communityAnswers.js';
+import { loadCommunityAnswers, loadCommunityPromptAnswers, mergeCommunityAnswers, normalizeCommunityPrompt } from './communityAnswers.js';
 import { loadSavedPythonLessonTalkArchive, syncPythonLessonTalkArchive } from './pythonLessonTalkArchive.js';
 
 const ANSWER_ROOT = path.join(DATA_DIR, 'answers');
@@ -44,6 +44,10 @@ function loadAnswers(courseId) {
     throw new Error(`Invalid answer bank format: ${file}`);
   }
   const answers = mergeCommunityAnswers(parsed.answers, loadCommunityAnswers());
+  Object.defineProperty(answers, '__promptAnswers', {
+    value: loadCommunityPromptAnswers(),
+    enumerable: false
+  });
   const recovered = new Set();
   for (const row of listRetrievedAssessmentAnswers()) {
     const questionId = String(row.question_key || '');
@@ -164,11 +168,35 @@ function normalizedQuestionType(question, item) {
 export function getQuestionAnswer(item, answers) {
   const question = item?.question || item;
   const id = String(question?.id ?? '');
-  const saved = answers[id];
-  if (!saved || !id) return null;
-
+  let saved = id ? answers[id] : null;
   const type = normalizedQuestionType(question, item);
   const choices = questionChoiceOptions(item, question);
+  let promptMatch = false;
+
+  if (!saved && answers.__promptAnswers) {
+    const prompt = normalizeCommunityPrompt(question?.content ?? question?.text ?? question?.prompt ?? '');
+    saved = answers.__promptAnswers[prompt] || null;
+    promptMatch = Boolean(saved);
+  }
+  if (!saved) return null;
+
+  if (promptMatch) {
+    if (saved.mode === 'choice') {
+      if (/(?:description|code|text|input|fill|blank|short_answer|program|free_response)/u.test(type)) return null;
+      const expected = normalizeCommunityPrompt(saved.answer);
+      const matchingChoices = choices.filter(choice => normalizeCommunityPrompt(
+        choice?.text ?? choice?.content ?? choice?.label ?? choice?.value ?? choice?.title ?? choice?.choice?.text ?? ''
+      ) === expected);
+      if (matchingChoices.length !== 1) return null;
+      const choiceId = choiceOptionId(matchingChoices[0]);
+      return choiceId ? { type: 'choice', choice_id: choiceId } : null;
+    }
+
+    const explicitlyChoice = /(?:choice|select|radio|option|mcq)/u.test(type);
+    const supportedDescription = /(?:description|code|text|input|fill|blank|short_answer|program|free_response)/u.test(type);
+    if (explicitlyChoice || (type && !supportedDescription) || (!type && choices.length > 0)) return null;
+    return { type: 'description', answer_code: saved.answer };
+  }
 
   if (saved.type === 'choice') {
     const choiceId = Number(saved.choice_id);
