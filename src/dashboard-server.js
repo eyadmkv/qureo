@@ -985,6 +985,11 @@ async function handleRequest(request, response, html) {
       }
 
       if (pathname === '/api/sprix-key') {
+        if (isJobActive(currentJob)) {
+          const error = new Error('Wait for the current operation to finish before changing local SPRIX reference keys.');
+          error.statusCode = 409;
+          throw error;
+        }
         try {
           const result = saveSprixReferenceKey(body.questionId, body.option, body.explanation);
           sendJson(response, 200, result);
