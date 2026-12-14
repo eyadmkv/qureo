@@ -111,8 +111,10 @@ function assertQureoUrl(url) {
 }
 
 export class QureoHttpClient {
-  constructor(cookies = []) {
+  constructor(cookies = [], { persistSession = false, metadata = {} } = {}) {
     this.jar = new CookieJar(cookies);
+    this.persistSession = Boolean(persistSession);
+    this.metadata = metadata && typeof metadata === 'object' ? metadata : {};
   }
 
   async request(url, options = {}) {
@@ -135,6 +137,7 @@ export class QureoHttpClient {
 
     for (let hop = 0; hop <= 5; hop++) {
       const headers = { ...baseHeaders };
+      const previousCookies = JSON.stringify(this.jar.cookies);
       const cookie = this.jar.header(currentUrl);
       if (cookie) headers.Cookie = cookie;
       const response = await fetch(currentUrl, {
@@ -146,6 +149,9 @@ export class QureoHttpClient {
         signal: AbortSignal.timeout(timeoutMs)
       });
       this.jar.absorb(response, currentUrl);
+      if (this.persistSession && JSON.stringify(this.jar.cookies) !== previousCookies) {
+        this.saveSession();
+      }
 
       const location = response.headers.get('location');
       const isRedirect = [301, 302, 303, 307, 308].includes(response.status) && location;
@@ -270,10 +276,17 @@ export class QureoHttpClient {
   }
 
   saveSession(metadata = {}) {
-    const payload = JSON.stringify({ version: 1, savedAt: new Date().toISOString(), cookies: this.jar.cookies, metadata });
+    this.metadata = { ...this.metadata, ...metadata };
+    const payload = JSON.stringify({
+      version: 1,
+      savedAt: new Date().toISOString(),
+      cookies: this.jar.cookies,
+      metadata: this.metadata
+    });
     const temporaryPath = SESSION_PATH + '.tmp';
     fs.writeFileSync(temporaryPath, protect(payload), { encoding: 'utf8', mode: 0o600 });
     fs.renameSync(temporaryPath, SESSION_PATH);
+    this.persistSession = true;
   }
 
   static loadSession() {
@@ -281,8 +294,16 @@ export class QureoHttpClient {
     let payload;
     try { payload = JSON.parse(unprotect(fs.readFileSync(SESSION_PATH, 'utf8'))); }
     catch { throw new Error('Could not decrypt the saved session. Log in again under the same Windows user account.'); }
-    if (!Array.isArray(payload.cookies)) throw new Error('Saved session is invalid. Run qureo login again.');
-    return new QureoHttpClient(payload.cookies);
+    if (payload?.version !== 1 || !Array.isArray(payload.cookies) ||
+        payload.cookies.some(cookie => !cookie || typeof cookie.name !== 'string' ||
+          typeof cookie.value !== 'string' || typeof cookie.domain !== 'string' ||
+          typeof cookie.path !== 'string')) {
+      throw new Error('Saved session is invalid. Run qureo login again.');
+    }
+    return new QureoHttpClient(payload.cookies, {
+      persistSession: true,
+      metadata: payload.metadata
+    });
   }
 
   static clearSession() {
