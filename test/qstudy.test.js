@@ -30,19 +30,25 @@ test('defaults bare QStudy to JavaScript and SPRIX', () => {
 });
 
 test('groups QUREO targets together while SPRIX runs as a separate worker', () => {
-  const plan = createSolvePlan(['sprix', 'python', 'javascript']);
+  const plan = createSolvePlan(['sprix', 'python', 'javascript', 'javascript_en']);
   const groups = splitSolvePlan(plan);
-  assert.deepEqual(groups.qureo.map(task => task.id), ['javascript', 'python']);
+  assert.deepEqual(groups.qureo.map(task => task.id), ['javascript', 'javascript_en', 'python']);
   assert.deepEqual(groups.sprix.map(task => task.id), ['sprix']);
 });
 
-test('builds an ordered solve plan for selected QUREO and SPRIX targets', () => {
-  assert.deepEqual(createSolvePlan(['sprix', 'python', 'javascript']), [
+test('builds an ordered solve plan for Arabic and English QUREO, Python and SPRIX', () => {
+  assert.deepEqual(createSolvePlan(['sprix', 'python', 'javascript_en', 'javascript']), [
     {
       id: 'javascript',
-      label: 'JavaScript',
+      label: 'JavaScript (Arabic)',
       service: 'qureo',
       args: ['solve', '--course', 'javascript_ar', '--interactive']
+    },
+    {
+      id: 'javascript_en',
+      label: 'JavaScript (English)',
+      service: 'qureo',
+      args: ['solve', '--course', 'javascript_en', '--interactive']
     },
     {
       id: 'python',
@@ -57,6 +63,19 @@ test('builds an ordered solve plan for selected QUREO and SPRIX targets', () => 
       args: ['solve']
     }
   ]);
+});
+
+test('passes a through-chapter target to QUREO targets and leaves SPRIX course-wide', () => {
+  const plan = createSolvePlan(['javascript_en', 'python', 'sprix'], { targetChapter: '3-10' });
+  assert.deepEqual(plan.map(task => task.args), [
+    ['solve', '--course', 'javascript_en', '3-10', '--interactive'],
+    ['python', 'solve', '3-10', '--interactive'],
+    ['solve']
+  ]);
+});
+
+test('rejects a chapter target when only SPRIX is selected', () => {
+  assert.throws(() => createSolvePlan(['sprix'], { targetChapter: '10' }), /QUREO course/);
 });
 
 test('adds dry-run to every selected solver without chapter confirmations', () => {
