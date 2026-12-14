@@ -47,3 +47,43 @@ test('detects orphaned rows with SQLite foreign_key_check', () => {
   assert.equal(result.foreignKeyViolations.length, 1);
   assert.equal(result.foreignKeyViolations[0].table, 'chapters');
 });
+
+
+test('restores a damaged database from the last automatic backup', () => {
+  const dataDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'qstudy-db-recovery-'));
+  const databasePath = path.join(dataDirectory, 'qureo.db');
+  try {
+    const create = spawnSync(process.execPath, ['--input-type=module', '-e', `
+      import { db, createDatabaseBackup } from './src/db.js';
+      db.prepare("INSERT INTO courses(course_id, title) VALUES('javascript_ar', 'JavaScript')").run();
+      await createDatabaseBackup();
+      db.close();
+    `], {
+      cwd: root,
+      encoding: 'utf8',
+      env: { ...process.env, QSTUDY_DATA_DIR: dataDirectory }
+    });
+    assert.equal(create.status, 0, create.stderr || create.stdout);
+    assert.equal(fs.existsSync(databasePath + '.backup'), true);
+
+    fs.writeFileSync(databasePath, Buffer.from('not a sqlite database'));
+
+    const recover = spawnSync(process.execPath, ['--input-type=module', '-e', `
+      import { db, checkDatabaseIntegrity } from './src/db.js';
+      const course = db.prepare("SELECT course_id, title FROM courses WHERE course_id='javascript_ar'").get();
+      console.log(JSON.stringify({ course, integrity: checkDatabaseIntegrity() }));
+      db.close();
+    `], {
+      cwd: root,
+      encoding: 'utf8',
+      env: { ...process.env, QSTUDY_DATA_DIR: dataDirectory }
+    });
+    assert.equal(recover.status, 0, recover.stderr || recover.stdout);
+    const output = JSON.parse(recover.stdout.trim().split(/\\r?\\n/u).at(-1));
+    assert.deepEqual(output.course, { course_id: 'javascript_ar', title: 'JavaScript' });
+    assert.equal(output.integrity.ok, true);
+    assert.equal(fs.readdirSync(dataDirectory).some(name => name.startsWith('qureo.db.corrupt-')), true);
+  } finally {
+    fs.rmSync(dataDirectory, { recursive: true, force: true });
+  }
+});
