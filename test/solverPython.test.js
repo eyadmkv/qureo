@@ -612,3 +612,39 @@ test('completes a failed assessment attempt, harvests QUREO model answers, and r
   assert.ok(persisted.some(row => row.questionKey === '511009050' && row.answerText === modelAnswer5));
 });
 
+
+
+test('detects interrupted assessment checkpoints that need reconciliation', async () => {
+  const { isUncertainAssessmentCheckpoint } = await import('../src/solver.js');
+  for (const stage of [
+    'assessment-initializing',
+    'assessment-initialized',
+    'question-submitting',
+    'question-submitted'
+  ]) {
+    assert.equal(isUncertainAssessmentCheckpoint({
+      schema_version: 1,
+      course_id: 'javascript_ar',
+      state: 'running',
+      stage
+    }, 'javascript_ar'), true);
+  }
+  assert.equal(isUncertainAssessmentCheckpoint({
+    schema_version: 1,
+    course_id: 'python_short_ar',
+    state: 'running',
+    stage: 'question-submitting'
+  }, 'javascript_ar'), false);
+  assert.equal(isUncertainAssessmentCheckpoint({
+    schema_version: 1,
+    course_id: 'javascript_ar',
+    state: 'completed',
+    stage: 'question-submitting'
+  }, 'javascript_ar'), false);
+  assert.equal(isUncertainAssessmentCheckpoint({
+    schema_version: 1,
+    course_id: 'javascript_ar',
+    state: 'running',
+    stage: 'assessment-result-received'
+  }, 'javascript_ar'), false);
+});
