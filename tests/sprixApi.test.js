@@ -348,3 +348,30 @@ test('does not retry a failed SPRIX state-changing request', async () => {
   );
   assert.equal(calls, 1);
 });
+
+
+test('uses rotated SPRIX cookies on the next retry attempt', async () => {
+  let calls = 0;
+  let secondCookie = null;
+  const http = new SprixHttpClient({
+    cookie: 'session=old',
+    fetchImpl: async (_url, options) => {
+      calls++;
+      if (calls === 1) return new Response('busy', {
+        status: 503,
+        headers: {
+          'retry-after': '0',
+          'set-cookie': 'session=new; Path=/; Secure'
+        }
+      });
+      secondCookie = new Headers(options.headers).get('cookie');
+      return new Response(JSON.stringify({ success: true, data: [] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' }
+      });
+    }
+  });
+  await http.request('/api/v1/subjects', { method: 'GET', retryDelayMs: 0 });
+  assert.equal(secondCookie, 'session=new');
+  assert.equal(http.cookie, 'session=new');
+});
