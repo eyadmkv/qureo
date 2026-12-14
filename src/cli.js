@@ -18,7 +18,7 @@ import { PYTHON_COURSE_ID, resolveSolveTarget } from './solveCommand.js';
 import { searchSavedPythonAnswers, syncPythonAnswerGuide } from './pythonAnswerGuide.js';
 import { DB_PATH, DATA_DIR } from './paths.js';
 import { getChapterAssessmentResultPath, solveCourse } from './solver.js';
-import { resolveAccountChapterContext, resolveChapterContext } from './chapterContext.js';
+import { fetchChapterQuestions, resolveAccountChapterContext, resolveChapterContext } from './chapterContext.js';
 import { displayCourseName, listSolvableCourses, resolveCourseChoice } from './courseSelection.js';
 import { registerSprixCommands } from './sprix.js';
 import { verifyAccountCourses } from './verify.js';
@@ -904,22 +904,34 @@ program.command('chapter <chapterId>')
 program.command('questions <chapterId>')
   .description('Fetch and cache exercise questions and visible choices for a chapter')
   .action(async chapterId => withClient(async (client, user) => {
-    const context = await resolveCommandChapter(client, user, chapterId);
+    const candidates = [
+      ...(user?.available_courses || []).map(course => ({
+        id: String(course?.content_id || course?.id || course || '')
+      })),
+      ...listApiCourses().map(course => ({ id: String(course.course_id || '') })),
+      { id: PYTHON_COURSE_ID },
+      { id: 'javascript_ar' },
+      { id: 'javascript_en' }
+    ].filter(course => course.id);
+    const uniqueCourses = [...new Map(candidates.map(course => [course.id, course])).values()];
+    let context;
     let raw;
     try {
-      raw = await client.json(`/chapters/${encodeURIComponent(chapterId)}/test`);
+      ({ context, questions: raw } = await fetchChapterQuestions(client, uniqueCourses, chapterId));
     } catch (error) {
       if (error?.code === 'PRECONDITION_NOT_FULFILLED') {
         const chapter = await client.json(`/chapters/${encodeURIComponent(chapterId)}`).catch(() => null);
         const lectures = asArray(chapter?.lectures || chapter?.chapter?.lectures || chapter?.data?.lectures);
+        const resolved = await resolveCommandChapter(client, user, chapterId);
         throw new Error(
-          `QUREO has locked the assessment for chapter ${chapterId} in course ${context.courseId}. ` +
+          `QUREO has locked the assessment for chapter ${chapterId} in course ${resolved.courseId}. ` +
           `The chapter lists ${lectures.length} lesson(s); QUREO requires its lesson progress before exposing assessment questions. ` +
           'Use qureo solve with the matching course and chapter after checking that the local answer bank is ready.'
         );
       }
       throw error;
     }
+    console.log(`Course: ${context.courseId} | section ${context.sectionId}`);
     const questions = asArray(raw);
     if (!questions.length) {
       console.log('QUREO returned no question array for this chapter.');
