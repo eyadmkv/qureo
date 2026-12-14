@@ -19,8 +19,8 @@ test('lists supported cached and account courses without duplicates', () => {
 
   assert.deepEqual(courses, [
     { id: 'javascript_ar', title: 'JavaScript course' },
-    { id: 'javascript_en', title: 'JavaScript English course' },
-    { id: 'python_short_ar', title: 'Python コース' }
+    { id: 'python_short_ar', title: 'Python コース' },
+    { id: 'javascript_en', title: 'JavaScript English course' }
   ]);
 });
 
