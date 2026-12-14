@@ -7,6 +7,7 @@ import { getStats, listApiCourses, listApiChapters } from './db.js';
 import { DATA_DIR, SESSION_PATH } from './paths.js';
 import { QureoHttpClient } from './http.js';
 import { SprixHttpClient } from './sprixHttp.js';
+import { gradeSprixPracticeAnswer, listSprixPracticeQuestions, saveSprixReferenceKey } from './sprix.js';
 
 const SOURCE_DIR = path.dirname(fileURLToPath(import.meta.url));
 const PROJECT_DIR = path.dirname(SOURCE_DIR);
@@ -804,13 +805,22 @@ async function handleRequest(request, response, html) {
     return;
   }
 
+  if (request.method === 'GET' && pathname === '/api/sprix-practice') {
+    try {
+      sendJson(response, 200, { questions: listSprixPracticeQuestions() });
+    } catch (error) {
+      sendJson(response, 500, { error: 'Could not load local SPRIX practice questions.', detail: error.message });
+    }
+    return;
+  }
+
   if (request.method === 'GET' && pathname === '/api/job') {
     sendJson(response, 200, { job: publicJob() });
     return;
   }
 
   if (request.method === 'POST' && pathname.startsWith('/api/')) {
-    if (!['/api/login', '/api/logout', '/api/sync', '/api/validate', '/api/solve', '/api/tool', '/api/answer', '/api/stop'].includes(pathname)) {
+    if (!['/api/login', '/api/logout', '/api/sync', '/api/validate', '/api/solve', '/api/tool', '/api/answer', '/api/sprix-practice', '/api/sprix-key', '/api/stop'].includes(pathname)) {
       sendJson(response, 405, { error: 'Method not allowed.' });
       return;
     }
@@ -961,6 +971,28 @@ async function handleRequest(request, response, html) {
           source: body.source
         });
         sendJson(response, 202, { job: publicJob(job) });
+        return;
+      }
+
+      if (pathname === '/api/sprix-practice') {
+        try {
+          const result = gradeSprixPracticeAnswer(body.questionId, body.option);
+          sendJson(response, 200, result);
+        } catch (error) {
+          error.statusCode = 400;
+          throw error;
+        }
+        return;
+      }
+
+      if (pathname === '/api/sprix-key') {
+        try {
+          const result = saveSprixReferenceKey(body.questionId, body.option, body.explanation);
+          sendJson(response, 200, result);
+        } catch (error) {
+          error.statusCode = 400;
+          throw error;
+        }
         return;
       }
 
