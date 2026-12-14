@@ -178,6 +178,13 @@ try {
   console.warn('QStudy could not refresh its automatic SQLite backup: ' + error.message);
 }
 
+const backupTimer = setInterval(() => {
+  createDatabaseBackup().catch(error => {
+    console.warn('QStudy could not refresh its automatic SQLite backup: ' + error.message);
+  });
+}, 5 * 60 * 1000);
+backupTimer.unref();
+
 
 export function normalizeText(value = '') {
   return String(value)
