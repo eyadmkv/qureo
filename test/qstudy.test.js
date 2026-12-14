@@ -77,6 +77,7 @@ test('passes a through-chapter target to QUREO targets and leaves SPRIX course-w
 test('rejects a chapter target when only SPRIX is selected', () => {
   assert.throws(() => createSolvePlan(['sprix'], { targetChapter: '10' }), /QUREO course/);
   assert.throws(() => createSolvePlan(['javascript_en'], { targetChapter: '10;bad' }), /positive chapter number/);
+  assert.throws(() => createSolvePlan(['javascript_en'], { targetChapter: '10-3' }), /ascending order/);
 });
 
 test('adds dry-run to every selected solver without chapter confirmations', () => {
