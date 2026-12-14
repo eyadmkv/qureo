@@ -1,6 +1,9 @@
 import test from 'node:test';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import assert from 'node:assert/strict';
-import { mergeCommunityAnswers, parseCommunityAnswerArchive } from '../src/communityAnswers.js';
+import { mergeCommunityAnswers, parseCommunityAnswerArchive, syncCommunityAnswers } from '../src/communityAnswers.js';
 import { getQuestionAnswer } from '../src/solver.js';
 
 test('parses community choice and description answers into solver records', () => {
@@ -211,4 +214,22 @@ test('keeps rejecting community answers when the live question type conflicts', 
   }, {
     '511021030': { type: 'description', answer_code: 'print("wrong type")' }
   }), null);
+});
+
+
+test('syncs the bundled community answer bank without requiring network access', async () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'qstudy-community-'));
+  const outputPath = path.join(directory, 'community-answers.json');
+  try {
+    const result = await syncCommunityAnswers({
+      outputPath,
+      fetchImpl: async () => { throw new Error('Network access should not be used for bundled data.'); }
+    });
+    assert.equal(result.answerCount, 884);
+    assert.equal(result.chapterCount, 143);
+    assert.ok(fs.existsSync(outputPath));
+    assert.equal(JSON.parse(fs.readFileSync(outputPath, 'utf8'))['90001010'][0], 'choice');
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
 });
