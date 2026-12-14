@@ -201,7 +201,7 @@ export function getQuestionAnswer(item, answers) {
   return null;
 }
 
-export function prepareQuestionAnswer(item, answers = {}) {
+export function prepareQuestionAnswer(item, answers = {}, { allowBootstrap = false } = {}) {
   const question = item?.question || item;
   const questionId = String(question?.id ?? '');
   const savedAnswer = questionId ? answers[questionId] : null;
@@ -215,7 +215,7 @@ export function prepareQuestionAnswer(item, answers = {}) {
   const firstChoiceId = choices.map(choiceOptionId).find(Boolean);
 
   if (explicitlyChoice || (!type && choices.length > 0)) {
-    return firstChoiceId
+    return allowBootstrap && firstChoiceId
       ? { answer: { type: 'choice', choice_id: firstChoiceId }, bootstrap: true }
       : null;
   }
@@ -224,7 +224,9 @@ export function prepareQuestionAnswer(item, answers = {}) {
     if (savedAnswer?.type === 'description' && String(savedAnswer.answer_code ?? '').trim()) {
       return { answer: { type: 'description', answer_code: String(savedAnswer.answer_code) }, bootstrap: false };
     }
-    return { answer: { type: 'description', answer_code: 'print(1)' }, bootstrap: true };
+    return allowBootstrap
+      ? { answer: { type: 'description', answer_code: 'print(1)' }, bootstrap: true }
+      : null;
   }
 
   return null;
@@ -472,7 +474,8 @@ export async function solveChapter(client, chapter, chapterMeta, questions, answ
   courseId = 'javascript_ar',
   pythonGuideAnswers = [],
   pythonTalkAnswers = {},
-  persistRetrievedAnswer = saveRetrievedAnswer
+  persistRetrievedAnswer = saveRetrievedAnswer,
+  allowBootstrapAnswers = false
 }) {
   const chapterId = String(chapter.id);
   const questionRows = asArray(questions);
@@ -482,7 +485,9 @@ export async function solveChapter(client, chapter, chapterMeta, questions, answ
 
   const prepareQuestions = () => questionRows.map(item => {
     const question = item?.question || item;
-    const preparedAnswer = prepareQuestionAnswer(item, answers);
+    const preparedAnswer = prepareQuestionAnswer(item, answers, {
+      allowBootstrap: allowBootstrapAnswers
+    });
     return {
       item,
       question,
@@ -755,6 +760,7 @@ export async function solveCourse(client, {
   resume = true,
   retryUncertain = false,
   autoAnswers = false,
+  bootstrapAnswers = false,
   onProgress = message => console.log(message)
 } = {}) {
   if (!Number.isInteger(chapterDelayMs) || chapterDelayMs < 0 || chapterDelayMs > 3600000) {
@@ -764,8 +770,8 @@ export async function solveCourse(client, {
     throw new Error('Question pause must be between 0 and 3600 seconds.');
   }
 
-  if (autoAnswers && courseId !== 'python_short_ar') {
-    throw new Error('--auto-answers is currently supported only for the Python course.');
+  if ((autoAnswers || bootstrapAnswers) && courseId !== 'python_short_ar') {
+    throw new Error('--auto-answers and --bootstrap-answers are currently supported only for the Python course.');
   }
 
   let pythonGuide = null;
@@ -1115,6 +1121,7 @@ export async function solveCourse(client, {
         courseId,
         pythonGuideAnswers: pythonGuide?.answers || [],
         pythonTalkAnswers: pythonTalkArchive?.chapters?.[chapterId]?.talks || {},
+        allowBootstrapAnswers: bootstrapAnswers,
         onCheckpoint: patch => checkpoint({
           ...patch,
           chapter_id: chapterId,
