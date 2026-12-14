@@ -18,7 +18,7 @@ const SPRIX_CURRICULUM_PATH = path.join(SPRIX_DIR, 'curriculum.json');
 const SPRIX_STUDY_PATH = path.join(SPRIX_DIR, 'study.json');
 const HISTORY_PATH = path.join(DATA_DIR, 'command-history.json');
 const CHECKPOINT_PATH = path.join(DATA_DIR, 'solve-checkpoint.json');
-const MAX_BODY_BYTES = 256 * 1024;
+const MAX_BODY_BYTES = 2 * 1024 * 1024;
 const MAX_LOG_LINES = 600;
 const MAX_LOG_CHARS = 90000;
 const SOLVE_TARGETS = new Set(['javascript', 'javascript_en', 'python', 'sprix']);
@@ -993,11 +993,19 @@ async function handleRequest(request, response, html) {
           error.statusCode = 409;
           throw error;
         }
+        const title = String(body.title || '').trim();
+        const unit = String(body.unit || '').trim();
+        const rawText = String(body.rawText || '');
+        if (!title || title.length > 256 || unit.length > 256 || rawText.length > 200000) {
+          const error = new Error('Enter a lesson title and unit under 256 characters, with lesson text under 200,000 characters.');
+          error.statusCode = 400;
+          throw error;
+        }
         try {
           const result = captureSprixLesson({
-            title: body.title,
-            unit: body.unit,
-            rawText: body.rawText,
+            title,
+            unit,
+            rawText,
             source: 'dashboard'
           });
           sendJson(response, 201, {
