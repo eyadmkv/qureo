@@ -1174,6 +1174,7 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
     }
     byId('refreshButton').addEventListener('click', loadData);
     let currentJobId = null;
+    let lastClearedAnswerJobId = null;
     let jobPollInFlight = false;
 
     async function postAction(path, payload = {}) {
@@ -1207,9 +1208,10 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
     }
 
     function renderJob(job) {
-      if (job?.kind === 'answer-save' && job.status === 'completed') {
+      if (job?.kind === 'answer-save' && job.status === 'completed' && lastClearedAnswerJobId !== job.id) {
         byId('answerText').value = '';
         byId('answerExplanation').value = '';
+        lastClearedAnswerJobId = job.id;
       }
       const status = job?.status || 'idle';
       const statusElement = byId('jobStatus');
