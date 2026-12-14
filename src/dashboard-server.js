@@ -21,6 +21,26 @@ const MAX_BODY_BYTES = 16 * 1024;
 const MAX_LOG_LINES = 600;
 const MAX_LOG_CHARS = 90000;
 const SOLVE_TARGETS = new Set(['javascript', 'javascript_en', 'python', 'sprix']);
+const TOOL_ACTIONS = Object.freeze({
+  'qureo-verify-preview': { service: 'qureo', label: 'QUREO verification preview', args: ['verify', '--dry-run'] },
+  'qureo-export': { service: 'qureo', label: 'QUREO export', args: ['export'] },
+  'qureo-progress': { service: 'qureo', label: 'QUREO progress', args: ['progress'] },
+  'qureo-stats': { service: 'qureo', label: 'QUREO statistics', args: ['stats'] },
+  'qureo-database-check': { service: 'qureo', label: 'QUREO database integrity', args: ['database', '--check'] },
+  'qureo-community-sync': { service: 'qureo', label: 'Community answer sync', args: ['answers', 'sync-community'] },
+  'qureo-search': { service: 'qureo', label: 'QUREO search', args: ['search'], requiresArgument: true },
+  'qureo-chapter': { service: 'qureo', label: 'QUREO chapter details', args: ['chapter'], requiresArgument: true },
+  'qureo-lessons': { service: 'qureo', label: 'QUREO lesson list', args: ['lessons'], requiresArgument: true },
+  'qureo-questions': { service: 'qureo', label: 'QUREO chapter questions', args: ['questions'], requiresArgument: true },
+  'sprix-curriculum': { service: 'sprix', label: 'SPRIX curriculum', args: ['curriculum'] },
+  'sprix-progress': { service: 'sprix', label: 'SPRIX progress', args: ['progress'] },
+  'sprix-bank-status': { service: 'sprix', label: 'SPRIX answer-bank status', args: ['bank', 'status'] },
+  'sprix-bank-import-english': { service: 'sprix', label: 'SPRIX English bank import', args: ['bank', 'import-english'] },
+  'sprix-bank-import-arabic': { service: 'sprix', label: 'SPRIX Arabic bank import', args: ['bank', 'import-arabic'] },
+  'sprix-bank-harvest': { service: 'sprix', label: 'SPRIX question harvest', args: ['bank', 'harvest'] },
+  'sprix-bank-build': { service: 'sprix', label: 'SPRIX answer-bank build', args: ['bank', 'build'] },
+  'sprix-search': { service: 'sprix', label: 'SPRIX local search', args: ['search'], requiresArgument: true }
+});
 
 let currentJob = null;
 let jobSequence = 0;
@@ -544,6 +564,40 @@ function startSolve({ targets, options }) {
   return job;
 }
 
+function startToolCommand({ action, argument = '' }) {
+  const tool = TOOL_ACTIONS[action];
+  if (!tool) {
+    const error = new Error('Choose a supported read-only tool action.');
+    error.statusCode = 400;
+    throw error;
+  }
+  const value = String(argument || '').trim();
+  if (tool.requiresArgument && !value) {
+    const error = new Error('This tool requires a search term, chapter ID, or question ID.');
+    error.statusCode = 400;
+    throw error;
+  }
+  if (!tool.requiresArgument && value) {
+    const error = new Error('This tool does not accept an additional argument.');
+    error.statusCode = 400;
+    throw error;
+  }
+  if (value.length > 256 || /[\u0000-\u001f\u007f]/u.test(value)) {
+    const error = new Error('Tool arguments must be plain text up to 256 characters.');
+    error.statusCode = 400;
+    throw error;
+  }
+
+  const job = createJob('tool', { cancellable: true, details: tool.label });
+  startJob(job, async () => {
+    const code = await runChild(job, tool.service, [...tool.args, ...(value ? [value] : [])], tool.label);
+    if (code !== 0 && !job.stopRequested) {
+      throw new Error(tool.label + ' failed. See the operation log.');
+    }
+  });
+  return job;
+}
+
 function startSync({ service }) {
   const job = createJob('sync', { cancellable: true, details: service.toUpperCase() });
   startJob(job, async () => {
@@ -683,7 +737,7 @@ async function handleRequest(request, response, html) {
   }
 
   if (request.method === 'POST' && pathname.startsWith('/api/')) {
-    if (!['/api/login', '/api/logout', '/api/sync', '/api/validate', '/api/solve', '/api/stop'].includes(pathname)) {
+    if (!['/api/login', '/api/logout', '/api/sync', '/api/validate', '/api/solve', '/api/tool', '/api/stop'].includes(pathname)) {
       sendJson(response, 405, { error: 'Method not allowed.' });
       return;
     }
@@ -812,6 +866,14 @@ async function handleRequest(request, response, html) {
           autoAnswers: Boolean(body.autoAnswers)
         };
         const job = startSolve({ targets, options });
+        sendJson(response, 202, { job: publicJob(job) });
+        return;
+      }
+
+      if (pathname === '/api/tool') {
+        const action = String(body.action || '');
+        const argument = String(body.argument || '');
+        const job = startToolCommand({ action, argument });
         sendJson(response, 202, { job: publicJob(job) });
         return;
       }
