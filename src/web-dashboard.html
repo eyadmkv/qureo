@@ -874,6 +874,46 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
               <button class="button primary" id="runToolButton" type="button" data-disable-during-job>Run tool</button>
             </div>
           </article>
+          <article class="panel" style="margin-top:12px">
+            <div class="panel-head">
+              <h3 class="panel-title">Save a QUREO answer</h3>
+              <span class="panel-note">Stored locally</span>
+            </div>
+            <div class="solver-fields">
+              <label class="field">
+                <span class="field-label">Question ID</span>
+                <input class="text-input" id="answerQuestionKey" type="text" maxlength="128" placeholder="Optional if you enter the prompt">
+              </label>
+              <label class="field">
+                <span class="field-label">Answer type</span>
+                <select class="text-input" id="answerType">
+                  <option value="code">Code</option>
+                  <option value="text">Text</option>
+                  <option value="choice">Choice</option>
+                </select>
+              </label>
+              <label class="field">
+                <span class="field-label">Question prompt</span>
+                <textarea class="text-input" id="answerQuestion" rows="2" maxlength="2000" placeholder="Optional when a question ID is known"></textarea>
+              </label>
+              <label class="field">
+                <span class="field-label">Answer</span>
+                <textarea class="text-input" id="answerText" rows="4" maxlength="6000" required placeholder="Enter a verified answer"></textarea>
+              </label>
+              <label class="field">
+                <span class="field-label">Explanation</span>
+                <textarea class="text-input" id="answerExplanation" rows="2" maxlength="2000" placeholder="Optional"></textarea>
+              </label>
+              <label class="field">
+                <span class="field-label">Source URL</span>
+                <input class="text-input" id="answerSource" type="url" maxlength="1024" placeholder="Optional HTTP or HTTPS URL">
+              </label>
+            </div>
+            <p class="field-note">Answers are saved to this device's local QUREO database. Verify the answer and question ID before saving.</p>
+            <div class="button-row">
+              <button class="button primary" id="saveAnswerButton" type="button" data-disable-during-job>Save answer</button>
+            </div>
+          </article>
         </section>
 
         <section class="section-block" id="operations" aria-labelledby="operationsTitle">
@@ -1322,6 +1362,27 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
       }, dryRun ? 'Dry run started.' : 'Solver started.');
     }
 
+    byId('saveAnswerButton').addEventListener('click', async () => {
+      const payload = {
+        questionKey: byId('answerQuestionKey').value.trim(),
+        question: byId('answerQuestion').value.trim(),
+        answerType: byId('answerType').value,
+        answerText: byId('answerText').value,
+        explanation: byId('answerExplanation').value,
+        source: byId('answerSource').value.trim()
+      };
+      if (!payload.questionKey && !payload.question) {
+        toast('Enter a question ID or the question prompt.');
+        return;
+      }
+      if (!payload.answerText.trim()) {
+        toast('Enter the verified answer.');
+        return;
+      }
+      await runAction('/api/answer', payload, 'Answer saved locally.');
+      byId('answerText').value = '';
+      byId('answerExplanation').value = '';
+    });
     byId('runToolButton').addEventListener('click', async () => {
       const action = byId('toolAction').value;
       const argument = byId('toolArgument').value.trim();
