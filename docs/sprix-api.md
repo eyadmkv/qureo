@@ -114,7 +114,7 @@ sprix bank import-arabic
 sprix bank status --subject 7
 ```
 
-The importer reads the permissioned Arabic chapter/test ID maps and text archive from `answers/community/mohammad/` first, then installs normalized copies under the ignored local `data/sprix/` directory. It works offline when the bundled files are present. The solver checks mapped option IDs against the live question options and uses confidence-based text matching only when no exact mapping is available.
+The importer reads the permissioned Arabic chapter/test ID maps and text archive from `answers/community/mohammad/`, plus the 655-record Arabic financial-literacy archive from `answers/community/ahmed/`. It installs normalized copies under the ignored local `data/sprix/` directory and works offline. The solver checks mapped option IDs against live question options and uses confidence-based text matching only when no exact mapping is available.
 
 Both Arabic and English source maps are attributed in [the community answer-bank manifest](../answers/community/README.md). They remain third-party reference data and are not treated as independently verified by QUREO.
 
