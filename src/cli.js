@@ -7,7 +7,8 @@ import path from 'node:path';
 import {
   getStats, listExercises, listSolutions, saveApiCourse, saveApiChapter, syncApiChapters,
   saveApiQuestion, listApiCourses, listApiChapters, getApiChapter,
-  saveCustomAnswer, saveRetrievedAnswer, findApiQuestion, getCustomAnswer, listCustomAnswers
+  saveCustomAnswer, saveRetrievedAnswer, findApiQuestion, getCustomAnswer, listCustomAnswers,
+  checkDatabaseIntegrity
 } from './db.js';
 import { QureoHttpClient, API_BASE, COURSE_ORIGIN } from './http.js';
 import { askHidden } from './hiddenInput.js';
@@ -1204,8 +1205,21 @@ program.command('stats')
   });
 
 program.command('database')
-  .description('Show the SQLite database path')
-  .action(() => console.log(DB_PATH));
+  .description('Show the SQLite database path and optionally check database integrity')
+  .option('--check', 'Run SQLite integrity and foreign-key checks')
+  .action(options => {
+    console.log(DB_PATH);
+    if (!options.check) return;
+    const result = checkDatabaseIntegrity();
+    console.log('SQLite quick_check: ' + result.integrity);
+    console.log('Foreign-key violations: ' + result.foreignKeyViolations.length);
+    if (result.foreignKeyViolations.length) {
+      for (const violation of result.foreignKeyViolations) {
+        console.log('  ' + JSON.stringify(violation));
+      }
+    }
+    if (!result.ok) process.exitCode = 1;
+  });
 
 registerSprixCommands(program);
 
