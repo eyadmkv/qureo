@@ -1258,7 +1258,7 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
       if (sprixKeyCandidates.some(question => question.id === previousKey)) keySelect.value = previousKey;
       const keyQuestion = sprixKeyCandidates.find(question => question.id === keySelect.value);
       byId('sprixKeyPreview').textContent = keyQuestion
-        ? keyQuestion.prompt + '\\n' + keyQuestion.choices.map(choice => choice.label + '. ' + choice.text).join('\\n')
+        ? keyQuestion.prompt + '\n' + keyQuestion.choices.map(choice => choice.label + '. ' + choice.text).join('\n')
         : 'Choose a captured question to inspect its options.';
       select.innerHTML = '<option value="">Choose a saved question</option>' + sprixPracticeQuestions.map(question =>
         '<option value="' + escapeHtml(question.id) + '">' +
