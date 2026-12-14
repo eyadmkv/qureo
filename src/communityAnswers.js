@@ -1,10 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { DATA_DIR } from './paths.js';
+import { DATA_DIR, ROOT } from './paths.js';
 
 export const COMMUNITY_ANSWER_ARCHIVE_URL =
   'https://raw.githubusercontent.com/kky84rgkjy-maker/mohammad/9e73d17e0667c6eb8f358ceda53c2abec2e9a7db/qureo_answers.json';
 export const COMMUNITY_ANSWER_ARCHIVE_PATH = path.join(DATA_DIR, 'community-qureo-answers.json');
+export const BUNDLED_COMMUNITY_ANSWER_PATH = path.join(ROOT, 'answers', 'community', 'mohammad', 'qureo_answers.json');
 
 export function parseCommunityAnswerArchive(value, { minimumAnswers = 100 } = {}) {
   const archive = typeof value === 'string' ? JSON.parse(value) : value;
@@ -71,15 +72,20 @@ export async function syncCommunityAnswers({
   fetchImpl = fetch,
   outputPath = COMMUNITY_ANSWER_ARCHIVE_PATH
 } = {}) {
-  const response = await fetchImpl(COMMUNITY_ANSWER_ARCHIVE_URL, {
-    headers: { Accept: 'application/json' },
-    signal: AbortSignal.timeout(30000)
-  });
-  if (!response.ok) {
-    throw new Error(`Community answer archive download failed: HTTP ${response.status}.`);
+  let content;
+  if (fs.existsSync(BUNDLED_COMMUNITY_ANSWER_PATH)) {
+    content = fs.readFileSync(BUNDLED_COMMUNITY_ANSWER_PATH, 'utf8');
+  } else {
+    const response = await fetchImpl(COMMUNITY_ANSWER_ARCHIVE_URL, {
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(30000)
+    });
+    if (!response.ok) {
+      throw new Error(`Community answer archive download failed: HTTP ${response.status}.`);
+    }
+    content = await response.text();
   }
 
-  const content = await response.text();
   const parsed = parseCommunityAnswerArchive(content);
   fs.mkdirSync(path.dirname(outputPath), { recursive: true });
   const temporaryPath = outputPath + '.tmp';
