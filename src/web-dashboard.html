@@ -761,7 +761,11 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
                 <div class="option-grid">
                   <label class="check-option">
                     <input type="checkbox" id="targetJavascript" checked>
-                    <span><strong>JavaScript</strong>QUREO course</span>
+                    <span><strong>JavaScript (Arabic)</strong>QUREO course</span>
+                  </label>
+                  <label class="check-option">
+                    <input type="checkbox" id="targetJavascriptEnglish">
+                    <span><strong>JavaScript (English)</strong>QUREO course</span>
                   </label>
                   <label class="check-option">
                     <input type="checkbox" id="targetPython">
@@ -776,6 +780,12 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
               <div class="run-warning" id="sprixWarning" hidden>SPRIX’s course-wide workflow may start and submit tests for grading. Review the preview output and selected course scope before starting a real run.</div>
               <div class="solver-flags">
                 <label class="solver-flag"><input type="checkbox" id="singleChapter"> First unfinished chapter only</label>
+                <label class="field">
+                  <span class="field-label">Solve to / till chapter</span>
+                  <input class="text-input" id="targetChapter" type="text" inputmode="numeric" maxlength="12" placeholder="10 or 3-10" aria-describedby="targetChapterHelp">
+                  <span class="field-note" id="targetChapterHelp">Starts at the first unfinished chapter and stops at this chapter. Use a range to set both ends.</span>
+                </label>
+                <p class="field-note" id="englishBankStatus" role="status">Checking the QUREO English answer bank…</p>
               </div>
               <details class="advanced-options">
                 <summary>Advanced options</summary>
@@ -1013,6 +1023,9 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
         : 'No saved curriculum snapshot';
 
       renderCourses(qureo.courses);
+      byId('englishBankStatus').textContent = data.answerBanks?.javascript_en
+        ? 'QUREO English answer bank: installed. Review its coverage before a real run.'
+        : 'QUREO English is selectable. Its local answer bank is missing, so solving will stop safely until answers/javascript_en.json is populated.';
       renderUnits(progress);
       renderLocalData(data.localData);
       renderCheckpoint(data.checkpoint);
@@ -1180,12 +1193,23 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
     function solveOptions() {
       const targets = [
         ['javascript', 'targetJavascript'],
+        ['javascript_en', 'targetJavascriptEnglish'],
         ['python', 'targetPython'],
         ['sprix', 'targetSprix']
       ].filter(([, id]) => byId(id).checked).map(([target]) => target);
+      const targetChapter = byId('targetChapter').value.trim();
       const maxChapters = byId('maxChapters').value.trim();
       const pauseBetweenChapters = Number(byId('pauseChapters').value || 0);
       const pauseBetweenQuestions = Number(byId('pauseQuestions').value || 0);
+      if (targetChapter && !/^\d+(?:\s*-\s*\d+)?$/u.test(targetChapter)) {
+        throw new Error('Enter a chapter number or range, for example 10 or 3-10.');
+      }
+      if (targetChapter.includes('-') && byId('singleChapter').checked) {
+        throw new Error('Choose either a chapter range or first unfinished chapter only.');
+      }
+      if (targetChapter && !targets.some(target => target !== 'sprix')) {
+        throw new Error('Select a QUREO course to use a chapter target.');
+      }
       if (maxChapters && (!Number.isInteger(Number(maxChapters)) || Number(maxChapters) < 1 || Number(maxChapters) > 500)) {
         throw new Error('Maximum chapters must be from 1 to 500.');
       }
@@ -1195,6 +1219,7 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
       }
       return {
         targets,
+        targetChapter: targetChapter || null,
         maxChapters: maxChapters ? Number(maxChapters) : null,
         pauseBetweenChapters,
         pauseBetweenQuestions,
@@ -1216,7 +1241,11 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
         return;
       }
       if (!dryRun) {
-        const names = options.targets.map(target => target === 'javascript' ? 'QUREO JavaScript' : target === 'python' ? 'QUREO Python' : 'SPRIX');
+        const names = options.targets.map(target =>
+          target === 'javascript' ? 'QUREO JavaScript (Arabic)' :
+          target === 'javascript_en' ? 'QUREO JavaScript (English)' :
+          target === 'python' ? 'QUREO Python' : 'SPRIX'
+        );
         const sprixWarning = options.targets.includes('sprix')
           ? '\n\nSPRIX may start and submit course tests for grading as part of its course-wide workflow.'
           : '';
