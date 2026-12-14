@@ -99,11 +99,24 @@ sprix bank status --subject 3
 sprix solve --subject 3 --dry-run
 ```
 
-The importer downloads the subject-3 `block` and `test` ID maps plus `answers_archive_subject3.json` from the pinned revision of [kky84rgkjy-maker/mohammad](https://github.com/kky84rgkjy-maker/mohammad). The files are saved under the ignored local `data/sprix/` directory and are not committed or uploaded.
+The importer reads the permissioned subject-3 `block` and `test` ID maps plus `answers_archive_subject3.json` bundled under `answers/community/mohammad/`. It installs normalized copies under the ignored local `data/sprix/` directory and works offline. A pinned upstream URL remains as a fallback if the bundled files are absent.
 
-Before planning an answer, Qureo checks that each mapped option ID exists among the options returned for that live block or test question. When a chapter block has no ID mapping, the English text archive provides a second matching source. The solver applies confidence and ambiguity thresholds and checks the selected option against live data. Missing mappings, ambiguous text matches, and option IDs that no longer exist are reported as unmatched, and the solver stops before submitting any answer for that chapter or test. The source is third-party, has no declared repository license, and its accuracy and continued availability are not guaranteed. Review the dry-run options before running the solver.
+Before planning an answer, Qureo checks that each mapped option ID exists among the options returned for that live block or test question. When a chapter block has no ID mapping, the English text archive provides a second matching source. The solver applies confidence and ambiguity thresholds and checks the selected option against live data. Missing mappings, ambiguous text matches, and option IDs that no longer exist are reported as unmatched, and the solver stops before submitting any answer for that chapter or test. The answer data is third-party and is included with permission from its author. Its accuracy is not guaranteed. Review the dry-run options before running the solver.
 
 The English subject-3 text archive is kept separate from the Arabic subject-7 archive. Selecting subject `3` loads the English ID map and English question-text archive only.
+
+## Arabic Financial Literacy answer map
+
+For Arabic Financial Literacy (SPRIX subject ID `7`), run:
+
+```powershell
+sprix bank import-arabic
+sprix bank status --subject 7
+```
+
+The importer reads the permissioned Arabic chapter/test ID maps and text archive from `answers/community/mohammad/` first, then installs normalized copies under the ignored local `data/sprix/` directory. It works offline when the bundled files are present. The solver checks mapped option IDs against the live question options and uses confidence-based text matching only when no exact mapping is available.
+
+Both Arabic and English source maps are attributed in [the community answer-bank manifest](../answers/community/README.md). They remain third-party reference data and are not treated as independently verified by QUREO.
 
 ## Build a local bank from the course export
 
