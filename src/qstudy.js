@@ -90,6 +90,10 @@ export function createSolvePlan(selected, { dryRun = false, targetChapter = null
   if (targetChapter && !/^\d+(?:\s*-\s*\d+)?$/u.test(String(targetChapter))) {
     throw new Error('Chapter target must be a positive chapter number or ascending range.');
   }
+  const rangeMatch = String(targetChapter || '').match(/^(\d+)\s*-\s*(\d+)$/u);
+  if (rangeMatch && Number(rangeMatch[1]) > Number(rangeMatch[2])) {
+    throw new Error('Chapter range must be in ascending order.');
+  }
 
   return SOLVE_OPTIONS.filter(option => selectedIds.has(option.id)).map(option => {
     let service;
