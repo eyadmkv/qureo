@@ -17,5 +17,5 @@ These source datasets were imported with the repository maintainer's stated perm
 
 - These files are preserved as source datasets. Their contents are not silently merged into the course-specific answer files.
 - The QUREO ID bank can be parsed by the existing community-answer parser. Lesson archives use prompt/option/answer records and need question matching before they can be used as automatic submissions.
-- The JavaScript chapter bank uses source IDs and ordinal positions rather than live QUREO question IDs. Respect `needs_review_in_source`; some entries are blank or explicitly need review.
+- The JavaScript chapter bank uses source IDs and ordinal positions rather than live QUREO question IDs. QUREO indexes 111 eligible choice/code entries by exact normalized prompt, rejects ambiguous duplicate prompts, and verifies choice answers against the live option text and ID. Blank, free-response, and text records are retained as source data but are not auto-submitted.
 - Keep imported answers attributed to their source. Do not mark them as QUREO-verified unless an actual accepted result confirms them.
