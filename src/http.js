@@ -87,7 +87,8 @@ class CookieJar {
     this.cookies = this.cookies.filter(c => !c.expires || c.expires > now);
     return this.cookies.filter(c => {
       const domainOk = c.hostOnly ? u.hostname === c.domain : (u.hostname === c.domain || u.hostname.endsWith(`.${c.domain}`));
-      return domainOk && u.pathname.startsWith(c.path) && (!c.secure || u.protocol === 'https:');
+      const pathOk = u.pathname === c.path || u.pathname.startsWith(c.path.endsWith('/') ? c.path : c.path + '/');
+      return domainOk && pathOk && (!c.secure || u.protocol === 'https:');
     }).map(c => `${c.name}=${c.value}`).join('; ');
   }
 }
