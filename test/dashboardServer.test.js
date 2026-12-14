@@ -149,7 +149,8 @@ test('dashboard exposes SPRIX practice questions without answer keys', async t =
   assert.equal(response.status, 200);
   const payload = await response.json();
   assert.ok(Array.isArray(payload.questions));
-  for (const question of payload.questions) {
+  assert.ok(Array.isArray(payload.keyCandidates));
+  for (const question of [...payload.questions, ...payload.keyCandidates]) {
     assert.equal(Object.hasOwn(question, 'correctOption'), false);
   }
 });
