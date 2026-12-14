@@ -10,6 +10,7 @@ export const SPRIX_BANK_PATH = path.join(SPRIX_DIR, 'answer-bank.json');
 export const SPRIX_ENGLISH_BLOCK_BANK_PATH = path.join(SPRIX_DIR, 'block-answer-bank-subject3.json');
 export const SPRIX_ARABIC_BLOCK_BANK_PATH = path.join(SPRIX_DIR, 'block-answer-bank-subject7.json');
 export const SPRIX_ARABIC_ARCHIVE_PATH = path.join(SPRIX_DIR, 'answer-archive-subject7.json');
+export const SPRIX_AHMED_ARABIC_ARCHIVE_PATH = path.join(SPRIX_DIR, 'answer-archive-ahmed-subject7.json');
 export const SPRIX_ENGLISH_ARCHIVE_PATH = path.join(SPRIX_DIR, 'answer-archive-subject3.json');
 const SPRIX_COMMUNITY_ANSWER_DIR = path.join(ROOT, 'answers', 'community', 'mohammad');
 
@@ -18,7 +19,9 @@ export function readBundledSprixAnswerSource(fileName) {
     'spx_api_bank_subject3.json',
     'answers_archive_subject3.json',
     'spx_api_bank.json',
-    'answers_archive.json'
+    'answers_archive.json',
+    'financial_answers_ar.json',
+    'financial_answers_ar.json'
   ]);
   if (!allowed.has(fileName)) throw new Error('Unsupported bundled SPRIX answer source: ' + fileName);
   const filePath = path.join(SPRIX_COMMUNITY_ANSWER_DIR, fileName);
@@ -121,29 +124,37 @@ export function parseSprixAnswerArchive(source, sourceName = 'answers_archive.js
     throw new Error('The SPRIX answer archive is not valid JSON.');
   }
 
-  if (!archive || !Array.isArray(archive.lessons)) {
-    throw new Error('The SPRIX answer archive must contain a lessons array.');
+  const flatArchive = Array.isArray(archive);
+  if (!flatArchive && (!archive || !Array.isArray(archive.lessons))) {
+    throw new Error('The SPRIX answer archive must contain a lessons array or a flat question array.');
   }
 
   const questions = [];
   const seen = new Set();
-  for (const lesson of archive.lessons) {
+  const lessons = flatArchive
+    ? [{ id: null, title: 'Imported financial-literacy archive', questions: archive }]
+    : archive.lessons;
+  for (const lesson of lessons) {
     for (const row of lesson.questions || []) {
       const prompt = typeof row.question === 'string' ? row.question.trim() : '';
-      const answer = typeof row.answer?.text === 'string' ? row.answer.text.trim() : '';
+      const answer = typeof row.answer === 'string'
+        ? row.answer.trim()
+        : typeof row.answer?.text === 'string'
+          ? row.answer.text.trim()
+          : '';
       if (!prompt || !answer) continue;
 
       const key = normalize(prompt) + '|' + normalize(answer);
       if (seen.has(key)) continue;
       seen.add(key);
       questions.push({
-        id: String(row.id || ''),
+        id: String(row.id || [row.level, row.kind, row.qnum].filter(value => value !== undefined && value !== null).join('-')),
         question: prompt,
         answer,
-        unitId: lesson.id ?? null,
-        unit: lesson.title || lesson.name || '',
-        levelId: null,
-        level: ''
+        unitId: row.level ?? lesson.id ?? null,
+        unit: row.kind || lesson.title || lesson.name || '',
+        levelId: row.level ?? null,
+        level: row.level === undefined || row.level === null ? '' : String(row.level)
       });
     }
   }
@@ -157,7 +168,7 @@ export function parseSprixAnswerArchive(source, sourceName = 'answers_archive.js
     schema_version: 1,
     imported_at: new Date().toISOString(),
     source: String(sourceName || 'answers_archive.json'),
-    unit_count: archive.lessons.length,
+    unit_count: flatArchive ? new Set(archive.map(row => row.level).filter(value => value !== undefined)).size : archive.lessons.length,
     total: questions.length,
     answered: questions.length,
     unanswered: 0,
@@ -362,21 +373,22 @@ export function loadSprixAnswerBank(subjectId = null) {
       'Arabic SPRIX API answer map'
     );
     const archiveBank = readLocalSprixBank(SPRIX_ARABIC_ARCHIVE_PATH, 'Arabic SPRIX answer archive');
+    const ahmedArchiveBank = readLocalSprixBank(SPRIX_AHMED_ARABIC_ARCHIVE_PATH, 'Ahmed Arabic SPRIX answer archive');
 
-    if (!localBank && !mappedBank && !archiveBank) {
+    if (!localBank && !mappedBank && !archiveBank && !ahmedArchiveBank) {
       throw new Error(
         'No Arabic SPRIX answer source is installed. Run: sprix bank import-arabic'
       );
     }
 
-    const questions = mergeSprixQuestionBanks(localBank, archiveBank);
-    const imported = [localBank?.imported_at, archiveBank?.imported_at].filter(Boolean).sort().at(-1) || mappedBank?.imported_at || null;
+    const questions = mergeSprixQuestionBanks(localBank, archiveBank, ahmedArchiveBank);
+    const imported = [localBank?.imported_at, archiveBank?.imported_at, ahmedArchiveBank?.imported_at].filter(Boolean).sort().at(-1) || mappedBank?.imported_at || null;
     return {
       format: 'sprix-answer-bank',
       schema_version: 1,
       subjectId: 7,
       imported_at: imported,
-      source: [localBank?.source, archiveBank?.source, mappedBank?.source_url].filter(Boolean).join('; ') || 'local Arabic SPRIX answer sources',
+      source: [localBank?.source, archiveBank?.source, ahmedArchiveBank?.source, mappedBank?.source_url].filter(Boolean).join('; ') || 'local Arabic SPRIX answer sources',
       total: questions.length,
       answered: questions.length,
       unanswered: 0,
@@ -386,7 +398,7 @@ export function loadSprixAnswerBank(subjectId = null) {
       blockAnswerTotal: mappedBank?.total || 0,
       testAnswers: mappedBank?.testAnswers || {},
       testAnswerTotal: mappedBank?.testTotal || 0,
-      archiveQuestionTotal: archiveBank?.total || 0
+      archiveQuestionTotal: (archiveBank?.total || 0) + (ahmedArchiveBank?.total || 0)
     };
   }
 
