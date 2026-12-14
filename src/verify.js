@@ -611,7 +611,7 @@ export async function verifyAccountCourses(client, user, {
 
           const expected = numberOrNull(detail?.question_count ?? chapter.question_count ?? progress?.question_count);
           const best = numberOrNull(progress?.best_correct_count);
-          const completed = isCompleted(progress);
+          const completed = isCompleted(progress, { ...chapter, ...detail });
           const testType = detail?.test_type || chapter.test_type || 'review';
           const assessment = await readAssessmentResult(client, id, testType);
           const correct = assessment.correctCount ?? best;
