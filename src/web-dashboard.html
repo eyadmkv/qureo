@@ -874,7 +874,6 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
                     <option value="sprix-lesson">Inspect captured lesson</option>
                     <option value="sprix-questions">Captured questions</option>
                     <option value="sprix-question">Inspect captured question</option>
-                    <option value="sprix-practice">Offline practice</option>
                     <option value="sprix-export">Export local study data</option>
                     <option value="sprix-chapter">Inspect live chapter</option>
                     <option value="sprix-review-items">Inspect review items</option>
@@ -936,6 +935,48 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
             <p class="field-note">Answers are saved to this device's local QUREO database. Verify the answer and question ID before saving.</p>
             <div class="button-row">
               <button class="button primary" id="saveAnswerButton" type="button" data-disable-during-job>Save answer</button>
+            </div>
+          </article>
+          <article class="panel tool-secondary-panel">
+            <div class="panel-head">
+              <h3 class="panel-title">SPRIX offline practice</h3>
+              <span class="panel-note">Local reference keys only</span>
+            </div>
+            <div class="solver-fields">
+              <label class="field">
+                <span class="field-label">Question to practice</span>
+                <select class="text-input" id="sprixPracticeQuestion">
+                  <option value="">Loading saved questions…</option>
+                </select>
+              </label>
+              <label class="field">
+                <span class="field-label">Question ID for a new key</span>
+                <input class="text-input" id="sprixKeyQuestionId" type="text" maxlength="128" placeholder="ID from captured SPRIX questions">
+              </label>
+              <label class="field">
+                <span class="field-label">Reference answer</span>
+                <select class="text-input" id="sprixKeyOption">
+                  <option value="A">A</option>
+                  <option value="B">B</option>
+                  <option value="C">C</option>
+                  <option value="D">D</option>
+                </select>
+              </label>
+              <label class="field">
+                <span class="field-label">Explanation</span>
+                <textarea class="text-input" id="sprixKeyExplanation" rows="2" maxlength="2000" placeholder="Optional"></textarea>
+              </label>
+            </div>
+            <div class="button-row">
+              <button class="button secondary" id="saveSprixKeyButton" type="button" data-disable-during-job>Save local reference key</button>
+            </div>
+            <div class="practice-question">
+              <p class="field-note" id="sprixPracticePrompt">Save a local reference key to unlock offline practice.</p>
+              <div class="practice-choices" id="sprixPracticeChoices" role="radiogroup" aria-label="Practice answer choices"></div>
+              <div class="button-row">
+                <button class="button primary" id="checkSprixPracticeButton" type="button" disabled>Check answer</button>
+              </div>
+              <p class="field-note" id="sprixPracticeFeedback" role="status" aria-live="polite"></p>
             </div>
           </article>
         </section>
@@ -1156,11 +1197,46 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
       byId('updatedAt').textContent = 'Updated ' + dateTime(data.generatedAt);
       byId('errorBanner').classList.remove('visible');
     }
+    let sprixPracticeQuestions = [];
+    async function loadSprixPractice() {
+      const response = await fetch('/api/sprix-practice', { cache: 'no-store' });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || 'Could not load SPRIX practice questions.');
+      sprixPracticeQuestions = Array.isArray(payload.questions) ? payload.questions : [];
+      renderSprixPractice();
+    }
+
+    function renderSprixPractice() {
+      const select = byId('sprixPracticeQuestion');
+      const previous = select.value;
+      select.innerHTML = '<option value="">Choose a saved question</option>' + sprixPracticeQuestions.map(question =>
+        '<option value="' + escapeHtml(question.id) + '">' +
+        escapeHtml(question.lesson_title || 'SPRIX question') + ' · ' + escapeHtml(question.id) + '</option>'
+      ).join('');
+      if (sprixPracticeQuestions.some(question => question.id === previous)) select.value = previous;
+      const question = sprixPracticeQuestions.find(item => item.id === select.value);
+      byId('sprixPracticePrompt').textContent = question
+        ? question.prompt
+        : sprixPracticeQuestions.length
+          ? 'Choose a question to begin.'
+          : 'No local reference keys yet. Save a key above to unlock offline practice.';
+      byId('sprixPracticeChoices').innerHTML = question ? question.choices.map(choice =>
+        '<label class="check-option"><input type="radio" name="sprixPracticeOption" value="' +
+        escapeHtml(choice.label) + '"><span><strong>' + escapeHtml(choice.label) + '</strong>' +
+        escapeHtml(choice.text) + '</span></label>'
+      ).join('') : '';
+      byId('checkSprixPracticeButton').disabled = !question;
+      byId('sprixPracticeFeedback').textContent = '';
+    }
+
     async function loadData() {
       try {
         const response = await fetch('/api/overview', { cache: 'no-store' });
         if (!response.ok) throw new Error('Local server returned HTTP ' + response.status);
         render(await response.json());
+        await loadSprixPractice().catch(error => {
+          byId('sprixPracticeFeedback').textContent = error.message;
+        });
       } catch (error) {
         byId('errorBanner').textContent = error.message + '. Keep the QStudy terminal open and refresh this page.';
         byId('errorBanner').classList.add('visible');
@@ -1392,6 +1468,57 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
       }, dryRun ? 'Dry run started.' : 'Solver started.');
     }
 
+    byId('sprixPracticeQuestion').addEventListener('change', renderSprixPractice);
+    byId('saveSprixKeyButton').addEventListener('click', async () => {
+      const questionId = byId('sprixKeyQuestionId').value.trim();
+      if (!questionId) {
+        toast('Enter a captured SPRIX question ID.');
+        return;
+      }
+      try {
+        const response = await fetch('/api/sprix-key', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            questionId,
+            option: byId('sprixKeyOption').value,
+            explanation: byId('sprixKeyExplanation').value
+          })
+        });
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload.error || 'Could not save the reference key.');
+        toast('SPRIX reference key saved locally.');
+        byId('sprixKeyQuestionId').value = '';
+        byId('sprixKeyExplanation').value = '';
+        await loadSprixPractice();
+      } catch (error) {
+        toast(error.message);
+      }
+    });
+    byId('checkSprixPracticeButton').addEventListener('click', async () => {
+      const questionId = byId('sprixPracticeQuestion').value;
+      const selected = document.querySelector('input[name="sprixPracticeOption"]:checked');
+      if (!questionId || !selected) {
+        toast('Choose an answer first.');
+        return;
+      }
+      try {
+        const response = await fetch('/api/sprix-practice', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ questionId, option: selected.value })
+        });
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload.error || 'Could not check this answer.');
+        const feedback = payload.correct
+          ? 'Correct.'
+          : 'Not correct. Reference answer: ' + payload.correctOption + '.';
+        byId('sprixPracticeFeedback').textContent = feedback + (payload.explanation ? ' ' + payload.explanation : '');
+        byId('sprixPracticeFeedback').className = 'field-note practice-feedback ' + (payload.correct ? 'correct' : 'incorrect');
+      } catch (error) {
+        toast(error.message);
+      }
+    });
     byId('saveAnswerButton').addEventListener('click', async () => {
       const payload = {
         questionKey: byId('answerQuestionKey').value.trim(),
@@ -1426,7 +1553,7 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
         'qureo-python-guide-search', 'qureo-result', 'qureo-search', 'qureo-chapter', 'qureo-lessons', 'qureo-questions',
         'sprix-lesson', 'sprix-question', 'sprix-chapter', 'sprix-review-items', 'sprix-search'
       ].includes(action);
-      const optionalArgument = action === 'sprix-practice';
+      const optionalArgument = false;
       if (requiresArgument && !argument) {
         toast('Enter the search term or ID for this tool.');
         return;
