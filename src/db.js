@@ -1,7 +1,50 @@
 import Database from 'better-sqlite3';
+import fs from 'node:fs';
 import { DB_PATH } from './paths.js';
 
-export const db = new Database(DB_PATH);
+const BACKUP_PATH = DB_PATH + '.backup';
+
+function isDatabaseFileHealthy(filePath) {
+  if (!fs.existsSync(filePath)) return false;
+  let candidate;
+  try {
+    candidate = new Database(filePath, { readonly: true, fileMustExist: true });
+    return candidate.pragma('quick_check', { simple: true }) === 'ok';
+  } catch {
+    return false;
+  } finally {
+    candidate?.close();
+  }
+}
+
+function quarantineDatabaseFile(filePath, suffix) {
+  if (!fs.existsSync(filePath)) return null;
+  const target = filePath + '.' + suffix + '-' + new Date().toISOString().replace(/[:.]/gu, '-');
+  fs.renameSync(filePath, target);
+  return target;
+}
+
+function openDatabaseWithRecovery() {
+  if (fs.existsSync(DB_PATH) && !isDatabaseFileHealthy(DB_PATH)) {
+    const quarantined = quarantineDatabaseFile(DB_PATH, 'corrupt');
+    for (const suffix of ['-wal', '-shm']) {
+      quarantineDatabaseFile(DB_PATH + suffix, 'corrupt');
+    }
+    if (isDatabaseFileHealthy(BACKUP_PATH)) {
+      fs.copyFileSync(BACKUP_PATH, DB_PATH);
+      console.warn('QStudy detected a damaged SQLite database and restored its last automatic backup.');
+    } else {
+      console.warn('QStudy preserved the damaged SQLite database as ' + quarantined +
+        '. No valid backup was available, so a new database will be initialized.');
+    }
+  } else if (!fs.existsSync(DB_PATH) && isDatabaseFileHealthy(BACKUP_PATH)) {
+    fs.copyFileSync(BACKUP_PATH, DB_PATH);
+    console.warn('QStudy restored its SQLite database from the last automatic backup.');
+  }
+  return new Database(DB_PATH);
+}
+
+export const db = openDatabaseWithRecovery();
 db.pragma('journal_mode = WAL');
 db.pragma('foreign_keys = ON');
 
@@ -110,6 +153,31 @@ db.exec(`
   );
   CREATE INDEX IF NOT EXISTS idx_saved_answers_key ON saved_answers(question_key);
 `);
+ 
+export async function createDatabaseBackup() {
+  const temporaryPath = BACKUP_PATH + '.tmp';
+  const previousPath = BACKUP_PATH + '.previous';
+  fs.rmSync(temporaryPath, { force: true });
+  fs.rmSync(previousPath, { force: true });
+  await db.backup(temporaryPath);
+  if (fs.existsSync(BACKUP_PATH)) fs.renameSync(BACKUP_PATH, previousPath);
+  try {
+    fs.renameSync(temporaryPath, BACKUP_PATH);
+    fs.rmSync(previousPath, { force: true });
+  } catch (error) {
+    if (!fs.existsSync(BACKUP_PATH) && fs.existsSync(previousPath)) {
+      fs.renameSync(previousPath, BACKUP_PATH);
+    }
+    throw error;
+  }
+}
+
+try {
+  await createDatabaseBackup();
+} catch (error) {
+  console.warn('QStudy could not refresh its automatic SQLite backup: ' + error.message);
+}
+
 
 export function normalizeText(value = '') {
   return String(value)
