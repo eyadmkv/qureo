@@ -271,26 +271,35 @@ export function listSprixPracticeQuestions() {
 }
 
 export function saveSprixReferenceKey(questionId, option, explanation = '') {
+  const id = String(questionId || '').trim();
+  const note = String(explanation || '').trim();
+  if (!id || id.length > 128 || note.length > 2000) {
+    throw new Error('Enter a valid question ID and an explanation under 2,000 characters.');
+  }
   const store = loadSprixStore();
-  const question = findQuestion(store, questionId);
-  if (!question) throw new Error('Question not found: ' + questionId);
+  const question = findQuestion(store, id);
+  if (!question) throw new Error('Question not found: ' + id);
+  const choices = Array.isArray(question.choices) ? question.choices : [];
   const normalizedOption = String(option || '').trim().toUpperCase();
   if (!['A', 'B', 'C', 'D'].includes(normalizedOption) ||
-      !question.choices.some(choice => String(choice.label).toUpperCase() === normalizedOption)) {
+      !choices.some(choice => String(choice.label).toUpperCase() === normalizedOption)) {
     throw new Error('Choose an option that exists for this question (A-D).');
   }
   question.correctOption = normalizedOption;
-  if (String(explanation || '').trim()) question.explanation = String(explanation).trim();
+  if (note) question.explanation = note;
   saveSprixStore(store);
   return { questionId: String(question.id), correctOption: normalizedOption };
 }
 
 export function gradeSprixPracticeAnswer(questionId, option) {
+  const id = String(questionId || '').trim();
+  if (!id || id.length > 128) throw new Error('Enter a valid question ID.');
   const store = loadSprixStore();
-  const question = findQuestion(store, questionId);
+  const question = findQuestion(store, id);
   if (!question || !question.correctOption) throw new Error('No local reference key exists for this question.');
   const selectedOption = String(option || '').trim().toUpperCase();
-  if (!question.choices.some(choice => String(choice.label).toUpperCase() === selectedOption)) {
+  const choices = Array.isArray(question.choices) ? question.choices : [];
+  if (!choices.some(choice => String(choice.label).toUpperCase() === selectedOption)) {
     throw new Error('Choose one of the available options.');
   }
   return {
