@@ -14,7 +14,7 @@ export const SPRIX_AHMED_ARABIC_ARCHIVE_PATH = path.join(SPRIX_DIR, 'answer-arch
 export const SPRIX_ENGLISH_ARCHIVE_PATH = path.join(SPRIX_DIR, 'answer-archive-subject3.json');
 const SPRIX_COMMUNITY_ANSWER_FILES = Object.freeze({
   'spx_api_bank_subject3.json': path.join(ROOT, 'answers', 'community', 'mohammad', 'spx_api_bank_subject3.json'),
-  'answers_archive_subject3.json': path.join(ROOT, 'answers', 'community', 'mohammad', 'answers_archive_subject3.json'),
+  'answers_archive_en.json': path.join(ROOT, 'answers', 'community', 'mohammad', 'answers_archive_en.json'),
   'spx_api_bank.json': path.join(ROOT, 'answers', 'community', 'mohammad', 'spx_api_bank.json'),
   'answers_archive.json': path.join(ROOT, 'answers', 'community', 'mohammad', 'answers_archive.json'),
   'financial_answers_ar.json': path.join(ROOT, 'answers', 'community', 'ahmed', 'financial_answers_ar.json')
@@ -1776,7 +1776,7 @@ function registerBankCommands(sprix) {
     .action(async () => {
       const [mapSource, archiveSource] = await Promise.all([
         loadSprixAnswerSource('spx_api_bank_subject3.json', SPRIX_ENGLISH_BLOCK_BANK_URL, 'The English SPRIX answer map'),
-        loadSprixAnswerSource('answers_archive_subject3.json', SPRIX_ENGLISH_ARCHIVE_URL, 'The English SPRIX answer archive')
+        loadSprixAnswerSource('answers_archive_en.json', SPRIX_ENGLISH_ARCHIVE_URL, 'The English SPRIX answer archive')
       ]);
       const imported = parseSprixBlockAnswerBank(mapSource, SPRIX_ENGLISH_BLOCK_BANK_URL);
       const archive = parseSprixAnswerArchive(archiveSource, SPRIX_ENGLISH_ARCHIVE_URL);
