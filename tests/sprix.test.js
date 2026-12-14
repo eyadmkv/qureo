@@ -99,3 +99,63 @@ test('rejects a partial clipboard selection by default', () => {
     /Only \d+ characters were read from the clipboard/u
   );
 });
+
+
+test('saves local SPRIX reference keys and grades practice without exposing the key in question lists', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { fileURLToPath, pathToFileURL } = await import('node:url');
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'sprix-practice-'));
+  const moduleUrl = pathToFileURL(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src/sprix.js')).href;
+  const script = `
+    import {
+      saveSprixStore,
+      saveSprixReferenceKey,
+      listSprixPracticeQuestions,
+      gradeSprixPracticeAnswer
+    } from ${JSON.stringify(moduleUrl)};
+
+    saveSprixStore({
+      format: 'qureo-sprix-study',
+      schema_version: 1,
+      updated_at: null,
+      captures: [],
+      questions: [{
+        id: 'spx_test_1',
+        lesson_title: 'Lesson',
+        unit: 'Unit',
+        prompt: 'Which option is correct?',
+        choices: [
+          { label: 'A', text: 'First option' },
+          { label: 'B', text: 'Second option' }
+        ]
+      }]
+    });
+
+    if (listSprixPracticeQuestions().length !== 0) throw new Error('Unkeyed questions must not appear in practice.');
+    saveSprixReferenceKey('spx_test_1', 'A', 'Verified from the lesson.');
+    const questions = listSprixPracticeQuestions();
+    if (questions.length !== 1 || Object.hasOwn(questions[0], 'correctOption')) {
+      throw new Error('Practice list must omit the saved answer key.');
+    }
+    const incorrect = gradeSprixPracticeAnswer('spx_test_1', 'B');
+    const correct = gradeSprixPracticeAnswer('spx_test_1', 'A');
+    if (incorrect.correct || !correct.correct || correct.correctOption !== 'A') {
+      throw new Error('Practice grading returned an incorrect result.');
+    }
+    if (correct.explanation !== 'Verified from the lesson.') throw new Error('Saved explanation was not returned.');
+    console.log(JSON.stringify({ questions: questions.length, incorrect: incorrect.correct, correct: correct.correct }));
+  `;
+  try {
+    const result = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
+      encoding: 'utf8',
+      env: { ...process.env, QSTUDY_DATA_DIR: directory }
+    });
+    assert.equal(result.status, 0, result.stderr || result.stdout);
+    assert.deepEqual(JSON.parse(result.stdout), { questions: 1, incorrect: false, correct: true });
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
