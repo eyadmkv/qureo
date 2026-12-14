@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline/promises';
 import { stdin, stdout } from 'node:process';
-import { DATA_DIR } from './paths.js';
+import { DATA_DIR, ROOT } from './paths.js';
 import { SprixHttpClient } from './sprixHttp.js';
 
 const SPRIX_DIR = path.join(DATA_DIR, 'sprix');
@@ -10,7 +10,33 @@ export const SPRIX_BANK_PATH = path.join(SPRIX_DIR, 'answer-bank.json');
 export const SPRIX_ENGLISH_BLOCK_BANK_PATH = path.join(SPRIX_DIR, 'block-answer-bank-subject3.json');
 export const SPRIX_ARABIC_BLOCK_BANK_PATH = path.join(SPRIX_DIR, 'block-answer-bank-subject7.json');
 export const SPRIX_ARABIC_ARCHIVE_PATH = path.join(SPRIX_DIR, 'answer-archive-subject7.json');
+export const SPRIX_AHMED_ARABIC_ARCHIVE_PATH = path.join(SPRIX_DIR, 'answer-archive-ahmed-subject7.json');
 export const SPRIX_ENGLISH_ARCHIVE_PATH = path.join(SPRIX_DIR, 'answer-archive-subject3.json');
+const SPRIX_COMMUNITY_ANSWER_FILES = Object.freeze({
+  'spx_api_bank_subject3.json': path.join(ROOT, 'answers', 'community', 'mohammad', 'spx_api_bank_subject3.json'),
+  'answers_archive_en.json': path.join(ROOT, 'answers', 'community', 'mohammad', 'answers_archive_en.json'),
+  'spx_api_bank.json': path.join(ROOT, 'answers', 'community', 'mohammad', 'spx_api_bank.json'),
+  'answers_archive.json': path.join(ROOT, 'answers', 'community', 'mohammad', 'answers_archive_ar.json'),
+  'financial_answers_ar.json': path.join(ROOT, 'answers', 'community', 'ahmed', 'financial_answers_ar.json')
+});
+
+export function readBundledSprixAnswerSource(fileName) {
+  const filePath = SPRIX_COMMUNITY_ANSWER_FILES[fileName];
+  if (!filePath) throw new Error('Unsupported bundled SPRIX answer source: ' + fileName);
+  return fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf8') : null;
+}
+
+async function loadSprixAnswerSource(fileName, url, label, timeout = 20000) {
+  const bundled = readBundledSprixAnswerSource(fileName);
+  if (bundled !== null) return bundled;
+  const response = await fetch(url, {
+    headers: { Accept: 'application/json' },
+    signal: AbortSignal.timeout(timeout)
+  });
+  if (!response.ok) throw new Error(label + ' download failed (HTTP ' + response.status + ').');
+  return response.text();
+}
+
 const SPRIX_ANSWER_SOURCE_BASE_URL = 'https://raw.githubusercontent.com/kky84rgkjy-maker/mohammad/9e73d17e0667c6eb8f358ceda53c2abec2e9a7db';
 const SPRIX_ENGLISH_BLOCK_BANK_URL = SPRIX_ANSWER_SOURCE_BASE_URL + '/spx_api_bank_subject3.json';
 const SPRIX_ENGLISH_ARCHIVE_URL = SPRIX_ANSWER_SOURCE_BASE_URL + '/answers_archive_subject3.json';
@@ -96,29 +122,37 @@ export function parseSprixAnswerArchive(source, sourceName = 'answers_archive.js
     throw new Error('The SPRIX answer archive is not valid JSON.');
   }
 
-  if (!archive || !Array.isArray(archive.lessons)) {
-    throw new Error('The SPRIX answer archive must contain a lessons array.');
+  const flatArchive = Array.isArray(archive);
+  if (!flatArchive && (!archive || !Array.isArray(archive.lessons))) {
+    throw new Error('The SPRIX answer archive must contain a lessons array or a flat question array.');
   }
 
   const questions = [];
   const seen = new Set();
-  for (const lesson of archive.lessons) {
+  const lessons = flatArchive
+    ? [{ id: null, title: 'Imported financial-literacy archive', questions: archive }]
+    : archive.lessons;
+  for (const lesson of lessons) {
     for (const row of lesson.questions || []) {
       const prompt = typeof row.question === 'string' ? row.question.trim() : '';
-      const answer = typeof row.answer?.text === 'string' ? row.answer.text.trim() : '';
+      const answer = typeof row.answer === 'string'
+        ? row.answer.trim()
+        : typeof row.answer?.text === 'string'
+          ? row.answer.text.trim()
+          : '';
       if (!prompt || !answer) continue;
 
       const key = normalize(prompt) + '|' + normalize(answer);
       if (seen.has(key)) continue;
       seen.add(key);
       questions.push({
-        id: String(row.id || ''),
+        id: String(row.id || [row.level, row.kind, row.qnum].filter(value => value !== undefined && value !== null).join('-')),
         question: prompt,
         answer,
-        unitId: lesson.id ?? null,
-        unit: lesson.title || lesson.name || '',
-        levelId: null,
-        level: ''
+        unitId: row.level ?? lesson.id ?? null,
+        unit: row.kind || lesson.title || lesson.name || '',
+        levelId: row.level ?? null,
+        level: row.level === undefined || row.level === null ? '' : String(row.level)
       });
     }
   }
@@ -132,7 +166,7 @@ export function parseSprixAnswerArchive(source, sourceName = 'answers_archive.js
     schema_version: 1,
     imported_at: new Date().toISOString(),
     source: String(sourceName || 'answers_archive.json'),
-    unit_count: archive.lessons.length,
+    unit_count: flatArchive ? new Set(archive.map(row => row.level).filter(value => value !== undefined)).size : archive.lessons.length,
     total: questions.length,
     answered: questions.length,
     unanswered: 0,
@@ -337,21 +371,22 @@ export function loadSprixAnswerBank(subjectId = null) {
       'Arabic SPRIX API answer map'
     );
     const archiveBank = readLocalSprixBank(SPRIX_ARABIC_ARCHIVE_PATH, 'Arabic SPRIX answer archive');
+    const ahmedArchiveBank = readLocalSprixBank(SPRIX_AHMED_ARABIC_ARCHIVE_PATH, 'Ahmed Arabic SPRIX answer archive');
 
-    if (!localBank && !mappedBank && !archiveBank) {
+    if (!localBank && !mappedBank && !archiveBank && !ahmedArchiveBank) {
       throw new Error(
         'No Arabic SPRIX answer source is installed. Run: sprix bank import-arabic'
       );
     }
 
-    const questions = mergeSprixQuestionBanks(localBank, archiveBank);
-    const imported = [localBank?.imported_at, archiveBank?.imported_at].filter(Boolean).sort().at(-1) || mappedBank?.imported_at || null;
+    const questions = mergeSprixQuestionBanks(localBank, archiveBank, ahmedArchiveBank);
+    const imported = [localBank?.imported_at, archiveBank?.imported_at, ahmedArchiveBank?.imported_at].filter(Boolean).sort().at(-1) || mappedBank?.imported_at || null;
     return {
       format: 'sprix-answer-bank',
       schema_version: 1,
       subjectId: 7,
       imported_at: imported,
-      source: [localBank?.source, archiveBank?.source, mappedBank?.source_url].filter(Boolean).join('; ') || 'local Arabic SPRIX answer sources',
+      source: [localBank?.source, archiveBank?.source, ahmedArchiveBank?.source, mappedBank?.source_url].filter(Boolean).join('; ') || 'local Arabic SPRIX answer sources',
       total: questions.length,
       answered: questions.length,
       unanswered: 0,
@@ -361,7 +396,7 @@ export function loadSprixAnswerBank(subjectId = null) {
       blockAnswerTotal: mappedBank?.total || 0,
       testAnswers: mappedBank?.testAnswers || {},
       testAnswerTotal: mappedBank?.testTotal || 0,
-      archiveQuestionTotal: archiveBank?.total || 0
+      archiveQuestionTotal: (archiveBank?.total || 0) + (ahmedArchiveBank?.total || 0)
     };
   }
 
@@ -1739,26 +1774,9 @@ function registerBankCommands(sprix) {
   bank.command('import-english')
     .description('Download the public English Financial Literacy subject-3 ID maps and text archive into the ignored local data directory')
     .action(async () => {
-      const [mapResponse, archiveResponse] = await Promise.all([
-        fetch(SPRIX_ENGLISH_BLOCK_BANK_URL, {
-          headers: { Accept: 'application/json' },
-          signal: AbortSignal.timeout(20000)
-        }),
-        fetch(SPRIX_ENGLISH_ARCHIVE_URL, {
-          headers: { Accept: 'application/json' },
-          signal: AbortSignal.timeout(20000)
-        })
-      ]);
-      if (!mapResponse.ok) {
-        throw new Error('The public English SPRIX answer map download failed (HTTP ' + mapResponse.status + ').');
-      }
-      if (!archiveResponse.ok) {
-        throw new Error('The public English SPRIX answer archive download failed (HTTP ' + archiveResponse.status + ').');
-      }
-
       const [mapSource, archiveSource] = await Promise.all([
-        mapResponse.text(),
-        archiveResponse.text()
+        loadSprixAnswerSource('spx_api_bank_subject3.json', SPRIX_ENGLISH_BLOCK_BANK_URL, 'The English SPRIX answer map'),
+        loadSprixAnswerSource('answers_archive_en.json', SPRIX_ENGLISH_ARCHIVE_URL, 'The English SPRIX answer archive')
       ]);
       const imported = parseSprixBlockAnswerBank(mapSource, SPRIX_ENGLISH_BLOCK_BANK_URL);
       const archive = parseSprixAnswerArchive(archiveSource, SPRIX_ENGLISH_ARCHIVE_URL);
@@ -1772,45 +1790,35 @@ function registerBankCommands(sprix) {
       console.log('Saved locally: ' + SPRIX_ENGLISH_BLOCK_BANK_PATH);
       console.log('Saved locally: ' + SPRIX_ENGLISH_ARCHIVE_PATH);
       console.log('The solver validates mapped option IDs against live options and uses the text archive when no ID mapping exists.');
-      console.log('This third-party answer data is unverified and is stored locally only.');
+      console.log('The permissioned third-party source data is bundled in answers/community and installed locally for matching. Review dry-run results; its correctness is not independently verified.');
     });
 
   bank.command('import-arabic')
     .description('Download the Arabic subject-7 API answer map and question-text archive into the ignored local data directory')
     .action(async () => {
-      const fetchSource = async (url, label) => {
-        let response;
-        try {
-          response = await fetch(url, {
-            headers: { Accept: 'application/json' },
-            signal: AbortSignal.timeout(30000)
-          });
-        } catch (error) {
-          throw new Error('Could not download ' + label + ': ' + error.message);
-        }
-        if (!response.ok) {
-          throw new Error(label + ' download failed (HTTP ' + response.status + ').');
-        }
-        return response.text();
-      };
-
       const [mapSource, archiveSource] = await Promise.all([
-        fetchSource(SPRIX_ARABIC_BLOCK_BANK_URL, 'the Arabic SPRIX API answer map'),
-        fetchSource(SPRIX_ARABIC_ARCHIVE_URL, 'the Arabic SPRIX answer archive')
+        loadSprixAnswerSource('spx_api_bank.json', SPRIX_ARABIC_BLOCK_BANK_URL, 'The Arabic SPRIX API answer map', 30000),
+        loadSprixAnswerSource('answers_archive.json', SPRIX_ARABIC_ARCHIVE_URL, 'The Arabic SPRIX answer archive', 30000)
       ]);
+      const ahmedArchiveSource = readBundledSprixAnswerSource('financial_answers_ar.json');
       const mapped = parseSprixBlockAnswerBank(mapSource, SPRIX_ARABIC_BLOCK_BANK_URL, 7);
       const archive = parseSprixAnswerArchive(archiveSource, SPRIX_ARABIC_ARCHIVE_URL);
+      const ahmedArchive = ahmedArchiveSource
+        ? parseSprixAnswerArchive(ahmedArchiveSource, 'Ahmed Ramey Arabic financial-literacy archive')
+        : null;
 
       saveSprixBlockAnswerBank(mapped, SPRIX_ARABIC_BLOCK_BANK_PATH);
-      saveSprixBlockAnswerBank(archive, SPRIX_ARABIC_ARCHIVE_PATH);
+      saveSprixArchiveBank(archive, SPRIX_ARABIC_ARCHIVE_PATH);
+      if (ahmedArchive) saveSprixArchiveBank(ahmedArchive, SPRIX_AHMED_ARABIC_ARCHIVE_PATH);
       console.log('Imported ' + mapped.total + ' Arabic subject-7 chapter block-answer mappings.');
       console.log('Imported ' + mapped.testTotal + ' Arabic subject-7 test-answer mappings.');
       console.log('Imported ' + archive.total + ' answered questions from the Arabic text archive.');
+      if (ahmedArchive) console.log('Imported ' + ahmedArchive.total + ' additional Arabic financial-literacy answers from Ahmed Ramey.');
       console.log('API map source: ' + mapped.source_url);
       console.log('Text archive source: ' + archive.source);
       console.log('Saved locally under: ' + SPRIX_DIR);
       console.log('The solver validates every mapped option ID against the live question options before using it.');
-      console.log('The upstream answer data is third-party and unverified; it remains local and is not committed.');
+      console.log('The permissioned third-party source data is bundled in answers/community and installed locally for matching. Review dry-run results; its correctness is not independently verified.');
     });
 
   bank.command('status')

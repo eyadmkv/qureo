@@ -8,7 +8,7 @@ import { listRetrievedAssessmentAnswers, saveRetrievedAnswer } from './db.js';
 import { QureoLectureBrowser } from './qureoBrowser.js';
 import { solvePythonLecture } from './lectureSolver.js';
 import { solveLectureTalks } from './lectureTalks.js';
-import { loadCommunityAnswers, mergeCommunityAnswers } from './communityAnswers.js';
+import { loadCommunityAnswers, loadCommunityPromptAnswers, mergeCommunityAnswers, normalizeCommunityPrompt } from './communityAnswers.js';
 import { loadSavedPythonLessonTalkArchive, syncPythonLessonTalkArchive } from './pythonLessonTalkArchive.js';
 
 const ANSWER_ROOT = path.join(DATA_DIR, 'answers');
@@ -24,14 +24,14 @@ function asArray(value) {
 }
 
 export function isCompleted(progress, chapter = null) {
-  const explicitlyCompleted = Boolean(
-    progress?.completed_at || progress?.is_completed === true || progress?.completed === true
-  );
+  const explicitlyCompleted = progress?.completed_at != null && progress.completed_at !== '' ||
+    progress?.is_completed === true || progress?.is_completed === 1 ||
+    progress?.completed === true || progress?.completed === 1;
   const questionCount = Number(chapter?.question_count ?? progress?.question_count ?? 0);
   const bestCorrectCount = Number(progress?.best_correct_count ?? 0);
-  return explicitlyCompleted ||
+  return Boolean(explicitlyCompleted ||
     (Number.isInteger(questionCount) && questionCount > 0 &&
-      Number.isFinite(bestCorrectCount) && bestCorrectCount >= questionCount);
+      Number.isFinite(bestCorrectCount) && bestCorrectCount >= questionCount));
 }
 
 function loadAnswers(courseId) {
@@ -44,6 +44,10 @@ function loadAnswers(courseId) {
     throw new Error(`Invalid answer bank format: ${file}`);
   }
   const answers = mergeCommunityAnswers(parsed.answers, loadCommunityAnswers());
+  Object.defineProperty(answers, '__promptAnswers', {
+    value: loadCommunityPromptAnswers(),
+    enumerable: false
+  });
   const recovered = new Set();
   for (const row of listRetrievedAssessmentAnswers()) {
     const questionId = String(row.question_key || '');
@@ -164,11 +168,35 @@ function normalizedQuestionType(question, item) {
 export function getQuestionAnswer(item, answers) {
   const question = item?.question || item;
   const id = String(question?.id ?? '');
-  const saved = answers[id];
-  if (!saved || !id) return null;
-
+  let saved = id ? answers[id] : null;
   const type = normalizedQuestionType(question, item);
   const choices = questionChoiceOptions(item, question);
+  let promptMatch = false;
+
+  if (!saved && answers.__promptAnswers) {
+    const prompt = normalizeCommunityPrompt(question?.content ?? question?.text ?? question?.prompt ?? '');
+    saved = answers.__promptAnswers[prompt] || null;
+    promptMatch = Boolean(saved);
+  }
+  if (!saved) return null;
+
+  if (promptMatch) {
+    if (saved.mode === 'choice') {
+      if (/(?:description|code|text|input|fill|blank|short_answer|program|free_response)/u.test(type)) return null;
+      const expected = normalizeCommunityPrompt(saved.answer);
+      const matchingChoices = choices.filter(choice => normalizeCommunityPrompt(
+        choice?.text ?? choice?.content ?? choice?.label ?? choice?.value ?? choice?.title ?? choice?.choice?.text ?? ''
+      ) === expected);
+      if (matchingChoices.length !== 1) return null;
+      const choiceId = choiceOptionId(matchingChoices[0]);
+      return choiceId ? { type: 'choice', choice_id: choiceId } : null;
+    }
+
+    const explicitlyChoice = /(?:choice|select|radio|option|mcq)/u.test(type);
+    const supportedDescription = /(?:description|code|text|input|fill|blank|short_answer|program|free_response)/u.test(type);
+    if (explicitlyChoice || (type && !supportedDescription) || (!type && choices.length > 0)) return null;
+    return { type: 'description', answer_code: saved.answer };
+  }
 
   if (saved.type === 'choice') {
     const choiceId = Number(saved.choice_id);
@@ -201,7 +229,7 @@ export function getQuestionAnswer(item, answers) {
   return null;
 }
 
-export function prepareQuestionAnswer(item, answers = {}) {
+export function prepareQuestionAnswer(item, answers = {}, { allowBootstrap = false } = {}) {
   const question = item?.question || item;
   const questionId = String(question?.id ?? '');
   const savedAnswer = questionId ? answers[questionId] : null;
@@ -215,7 +243,7 @@ export function prepareQuestionAnswer(item, answers = {}) {
   const firstChoiceId = choices.map(choiceOptionId).find(Boolean);
 
   if (explicitlyChoice || (!type && choices.length > 0)) {
-    return firstChoiceId
+    return allowBootstrap && firstChoiceId
       ? { answer: { type: 'choice', choice_id: firstChoiceId }, bootstrap: true }
       : null;
   }
@@ -224,7 +252,9 @@ export function prepareQuestionAnswer(item, answers = {}) {
     if (savedAnswer?.type === 'description' && String(savedAnswer.answer_code ?? '').trim()) {
       return { answer: { type: 'description', answer_code: String(savedAnswer.answer_code) }, bootstrap: false };
     }
-    return { answer: { type: 'description', answer_code: 'print(1)' }, bootstrap: true };
+    return allowBootstrap
+      ? { answer: { type: 'description', answer_code: 'print(1)' }, bootstrap: true }
+      : null;
   }
 
   return null;
@@ -323,6 +353,16 @@ function readSolveCheckpoint() {
   } catch {
     return null;
   }
+}
+
+export function isUncertainAssessmentCheckpoint(checkpoint, courseId) {
+  if (!checkpoint || checkpoint.course_id !== courseId || checkpoint.state === 'completed') return false;
+  return new Set([
+    'assessment-initializing',
+    'assessment-initialized',
+    'question-submitting',
+    'question-submitted'
+  ]).has(checkpoint.stage);
 }
 
 function writeSolveCheckpoint(value) {
@@ -462,7 +502,8 @@ export async function solveChapter(client, chapter, chapterMeta, questions, answ
   courseId = 'javascript_ar',
   pythonGuideAnswers = [],
   pythonTalkAnswers = {},
-  persistRetrievedAnswer = saveRetrievedAnswer
+  persistRetrievedAnswer = saveRetrievedAnswer,
+  allowBootstrapAnswers = false
 }) {
   const chapterId = String(chapter.id);
   const questionRows = asArray(questions);
@@ -472,7 +513,9 @@ export async function solveChapter(client, chapter, chapterMeta, questions, answ
 
   const prepareQuestions = () => questionRows.map(item => {
     const question = item?.question || item;
-    const preparedAnswer = prepareQuestionAnswer(item, answers);
+    const preparedAnswer = prepareQuestionAnswer(item, answers, {
+      allowBootstrap: allowBootstrapAnswers
+    });
     return {
       item,
       question,
@@ -652,6 +695,12 @@ export async function solveChapter(client, chapter, chapterMeta, questions, answ
     }
 
     const result = resultPayload?.result || resultPayload;
+    onCheckpoint({
+      stage: 'assessment-result-received',
+      attempt_number: attempt,
+      result_correct_count: result?.correct_count ?? null,
+      questions_submitted_in_chapter: totalSubmitted
+    });
     const rawCorrectCount = result?.correct_count;
     const resultCount = rawCorrectCount === undefined || rawCorrectCount === null || rawCorrectCount === ''
       ? null
@@ -737,7 +786,9 @@ export async function solveCourse(client, {
   interactive = false,
   shouldContinue = async () => true,
   resume = true,
+  retryUncertain = false,
   autoAnswers = false,
+  bootstrapAnswers = false,
   onProgress = message => console.log(message)
 } = {}) {
   if (!Number.isInteger(chapterDelayMs) || chapterDelayMs < 0 || chapterDelayMs > 3600000) {
@@ -747,8 +798,8 @@ export async function solveCourse(client, {
     throw new Error('Question pause must be between 0 and 3600 seconds.');
   }
 
-  if (autoAnswers && courseId !== 'python_short_ar') {
-    throw new Error('--auto-answers is currently supported only for the Python course.');
+  if ((autoAnswers || bootstrapAnswers) && courseId !== 'python_short_ar') {
+    throw new Error('--auto-answers and --bootstrap-answers are currently supported only for the Python course.');
   }
 
   let pythonGuide = null;
@@ -829,6 +880,23 @@ export async function solveCourse(client, {
   });
 
   const previousCheckpoint = resume ? readSolveCheckpoint() : null;
+  const checkpointChapter = chapters.find(chapter =>
+    String(chapter.id) === String(previousCheckpoint?.chapter_id ?? '')
+  );
+  const checkpointChapterCompleted = checkpointChapter
+    ? isCompleted(progressById.get(String(checkpointChapter.id)), checkpointChapter)
+    : false;
+  if (isUncertainAssessmentCheckpoint(previousCheckpoint, courseId) &&
+      !checkpointChapterCompleted && !retryUncertain) {
+    const location = previousCheckpoint.chapter_sequence ?? previousCheckpoint.chapter_id ?? 'unknown';
+    const error = new Error(
+      `The previous run stopped during an assessment operation at chapter ${location} (${previousCheckpoint.stage}). ` +
+      `Check QUREO with: qureo verify --course ${courseId} --chapter ${previousCheckpoint.chapter_id || location}. ` +
+      'After reconciling the account state, use --retry-uncertain only if a new assessment attempt is intentional.'
+    );
+    error.code = 'UNCERTAIN_ASSESSMENT_STATE';
+    throw error;
+  }
   if (previousCheckpoint?.course_id === courseId && previousCheckpoint.state !== 'completed') {
     const location = previousCheckpoint.chapter_sequence ?? previousCheckpoint.chapter_id ?? 'unknown';
     onProgress(`Resume checkpoint found at chapter ${location}, stage ${previousCheckpoint.stage || 'unknown'}. Rechecking QUREO progress before continuing.`);
@@ -1081,6 +1149,7 @@ export async function solveCourse(client, {
         courseId,
         pythonGuideAnswers: pythonGuide?.answers || [],
         pythonTalkAnswers: pythonTalkArchive?.chapters?.[chapterId]?.talks || {},
+        allowBootstrapAnswers: bootstrapAnswers,
         onCheckpoint: patch => checkpoint({
           ...patch,
           chapter_id: chapterId,

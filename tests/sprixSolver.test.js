@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseSprixAnswerBank, parseSprixAnswerArchive, parseSprixBlockAnswerBank, buildSprixChapterPlan, buildSprixTestPlan, buildSprixCourseAnswerBank, listSprixChapters, listSprixCourseItems, planSprixChapterSelection, planSprixCourseItemSelection, solveSprixCourse } from '../src/sprixSolver.js';
+import { parseSprixAnswerBank, parseSprixAnswerArchive, parseSprixBlockAnswerBank, buildSprixChapterPlan, buildSprixTestPlan, buildSprixCourseAnswerBank, listSprixChapters, listSprixCourseItems, planSprixChapterSelection, planSprixCourseItemSelection, solveSprixCourse, readBundledSprixAnswerSource } from '../src/sprixSolver.js';
 
 function sampleSource() {
   const data = {
@@ -1233,4 +1233,34 @@ test('SPRIX dry-run previews the course without confirmation or state-changing r
   assert.equal(result.chaptersProcessed, 1);
   assert.equal(result.chaptersCompleted, 0);
   assert.equal(result.questionsSubmitted, 0);
+});
+
+
+test('loads the permissioned SPRIX banks from the bundled repository without network access', () => {
+  const englishMapSource = readBundledSprixAnswerSource('spx_api_bank_subject3.json');
+  const englishArchiveSource = readBundledSprixAnswerSource('answers_archive_en.json');
+  const arabicMapSource = readBundledSprixAnswerSource('spx_api_bank.json');
+  const arabicArchiveSource = readBundledSprixAnswerSource('answers_archive.json');
+  const ahmedArabicArchiveSource = readBundledSprixAnswerSource('financial_answers_ar.json');
+
+  assert.ok(englishMapSource);
+  assert.ok(englishArchiveSource);
+  assert.ok(arabicMapSource);
+  assert.ok(arabicArchiveSource);
+  assert.ok(ahmedArabicArchiveSource);
+
+  const englishMap = parseSprixBlockAnswerBank(englishMapSource, 'bundled:spx_api_bank_subject3.json', 3);
+  const englishArchive = parseSprixAnswerArchive(englishArchiveSource, 'bundled:answers_archive_subject3.json');
+  const arabicMap = parseSprixBlockAnswerBank(arabicMapSource, 'bundled:spx_api_bank.json', 7);
+  const arabicArchive = parseSprixAnswerArchive(arabicArchiveSource, 'bundled:answers_archive.json');
+  const ahmedArabicArchive = parseSprixAnswerArchive(ahmedArabicArchiveSource, 'bundled:financial_answers_ar.json');
+
+  assert.ok(englishMap.total > 0);
+  assert.ok(englishMap.testTotal > 0);
+  assert.ok(englishArchive.total > 100);
+  assert.ok(arabicMap.total > 0);
+  assert.ok(arabicMap.testTotal > 0);
+  assert.ok(arabicArchive.total > 100);
+  assert.ok(ahmedArabicArchive.total > 600);
+  assert.throws(() => readBundledSprixAnswerSource('../secrets.json'), /Unsupported bundled SPRIX answer source/u);
 });

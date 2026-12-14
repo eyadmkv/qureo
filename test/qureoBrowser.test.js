@@ -244,3 +244,137 @@ test('uses QUREO exact Run code button and exercise card selectors', () => {
   assert.match(script, /exactIdButtons/u);
   assert.doesNotThrow(() => new Function(script));
 });
+
+
+test('honors Max-Age over Expires regardless of attribute order', async () => {
+  const originalFetch = globalThis.fetch;
+  const headers = [
+    'session=future; Max-Age=3600; Expires=Thu, 01 Jan 1970 00:00:00 GMT',
+    'deleted=old; Expires=Fri, 01 Jan 2038 00:00:00 GMT; Max-Age=-1'
+  ];
+  globalThis.fetch = async () => new Response('ok', {
+    headers: { 'set-cookie': headers.shift() }
+  });
+  try {
+    const client = new QureoHttpClient();
+    await client.request('https://me-tp.qureo.education/', { method: 'GET' });
+    assert.equal(client.jar.header('https://me-tp.qureo.education/'), 'session=future');
+    await client.request('https://me-tp.qureo.education/', { method: 'GET' });
+    assert.equal(client.jar.header('https://me-tp.qureo.education/'), 'session=future');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('does not send a path-scoped cookie to a similarly prefixed path', async () => {
+  const originalFetch = globalThis.fetch;
+  const captured = [];
+  let requestCount = 0;
+  globalThis.fetch = async (_url, options) => {
+    captured.push(new Headers(options.headers).get('cookie'));
+    requestCount++;
+    return requestCount === 1
+      ? new Response('ok', { headers: { 'set-cookie': 'scoped=value; Path=/api' } })
+      : new Response('ok');
+  };
+  try {
+    const client = new QureoHttpClient();
+    await client.request('https://me-tp.qureo.education/', { method: 'GET' });
+    await client.request('https://me-tp.qureo.education/api/chapters', { method: 'GET' });
+    await client.request('https://me-tp.qureo.education/apix/chapters', { method: 'GET' });
+    assert.equal(captured[1], 'scoped=value');
+    assert.equal(captured[2], null);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+
+test('persists rotated QUREO cookies for a loaded session', async () => {
+  const originalFetch = globalThis.fetch;
+  let saves = 0;
+  globalThis.fetch = async () => new Response('ok', {
+    headers: { 'set-cookie': 'session=rotated; Path=/; Secure; HttpOnly' }
+  });
+  try {
+    const client = new QureoHttpClient();
+    client.persistSession = true;
+    client.saveSession = () => { saves++; };
+    await client.request('https://me-tp.qureo.education/', { method: 'GET' });
+    assert.equal(client.jar.header('https://me-tp.qureo.education/'), 'session=rotated');
+    assert.equal(saves, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('persists removal of expired QUREO cookies', async () => {
+  const originalFetch = globalThis.fetch;
+  let saves = 0;
+  globalThis.fetch = async () => new Response('ok');
+  try {
+    const client = new QureoHttpClient([{
+      name: 'expired',
+      value: 'old',
+      domain: 'me-tp.qureo.education',
+      hostOnly: true,
+      path: '/',
+      secure: true,
+      expires: Date.now() - 1000
+    }]);
+    client.persistSession = true;
+    client.saveSession = () => { saves++; };
+    await client.request('https://me-tp.qureo.education/', { method: 'GET' });
+    assert.equal(client.jar.cookies.length, 0);
+    assert.equal(saves, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+
+test('retries a transient QUREO read response and honors Retry-After', async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls++;
+    if (calls === 1) return new Response('busy', {
+      status: 503,
+      headers: { 'retry-after': '0' }
+    });
+    return new Response('ok', { status: 200 });
+  };
+  try {
+    const client = new QureoHttpClient();
+    const response = await client.request('https://me-tp.qureo.education/api/study/students/me', {
+      method: 'GET',
+      maxRetries: 2,
+      retryDelayMs: 0
+    });
+    assert.equal(response.status, 200);
+    assert.equal(calls, 2);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('does not retry a failed QUREO state-changing request', async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls++;
+    return new Response('busy', { status: 503 });
+  };
+  try {
+    const client = new QureoHttpClient();
+    const response = await client.request('https://me-tp.qureo.education/api/study/students/chapters/1/test', {
+      method: 'PUT',
+      maxRetries: 5,
+      retryDelayMs: 0
+    });
+    assert.equal(response.status, 503);
+    assert.equal(calls, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

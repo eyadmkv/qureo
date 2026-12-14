@@ -1056,6 +1056,7 @@ test('passes talk-ID answer records into Python lesson solving', async () => {
       dryRun: false,
       lessonsAlreadyCompleted: false,
       courseId: 'python_short_ar',
+      allowBootstrapAnswers: true,
       pythonGuideAnswers: [],
       pythonTalkAnswers: {
         '91011': { kind: 'choice', choice_id: choiceId }
@@ -1095,6 +1096,7 @@ test('completes Python lesson exercises before bootstrapping a missing assessmen
       dryRun: false,
       lessonsAlreadyCompleted: false,
       courseId: 'python_short_ar',
+      allowBootstrapAnswers: true,
       pythonGuideAnswers: [],
       onProgress: () => {},
       persistRetrievedAnswer: record => {

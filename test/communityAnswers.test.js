@@ -1,6 +1,9 @@
 import test from 'node:test';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import assert from 'node:assert/strict';
-import { mergeCommunityAnswers, parseCommunityAnswerArchive } from '../src/communityAnswers.js';
+import { mergeCommunityAnswers, parseCommunityAnswerArchive, syncCommunityAnswers, loadCommunityPromptAnswers } from '../src/communityAnswers.js';
 import { getQuestionAnswer } from '../src/solver.js';
 
 test('parses community choice and description answers into solver records', () => {
@@ -211,4 +214,66 @@ test('keeps rejecting community answers when the live question type conflicts', 
   }, {
     '511021030': { type: 'description', answer_code: 'print("wrong type")' }
   }), null);
+});
+
+
+test('syncs the bundled community answer bank without requiring network access', async () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'qstudy-community-'));
+  const outputPath = path.join(directory, 'community-answers.json');
+  try {
+    const result = await syncCommunityAnswers({
+      outputPath,
+      fetchImpl: async () => { throw new Error('Network access should not be used for bundled data.'); }
+    });
+    assert.equal(result.answerCount, 884);
+    assert.equal(result.chapterCount, 143);
+    assert.ok(fs.existsSync(outputPath));
+    assert.equal(JSON.parse(fs.readFileSync(outputPath, 'utf8'))['30001']['30001010'][0], 'choice');
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+
+test('indexes safe JavaScript answers by exact prompt and preserves source metadata', () => {
+  const promptAnswers = loadCommunityPromptAnswers();
+  assert.ok(Object.keys(promptAnswers).length >= 80);
+  assert.ok(Object.values(promptAnswers).every(answer => answer.source === 'ahmedramey1985-collab/Qureo-Solver'));
+
+  const codePrompt = 'أدخل نفس البرنامج كما في الأسفل.\nconsole.log("Hello");';
+  assert.deepEqual(getQuestionAnswer({
+    question: { id: 999001, type: 'description', content: codePrompt }
+  }, { __promptAnswers: promptAnswers }), {
+    type: 'description',
+    answer_code: 'console.log("Hello");'
+  });
+
+  const choicePrompt = 'اختر البرنامج الصحيح لعرض "Hello" في وحدة التحكم.';
+  assert.deepEqual(getQuestionAnswer({
+    question: { id: 999002, type: 'choice', content: choicePrompt },
+    choices: [{ id: 99900201, text: 'console.log("Hello");' }, { id: 99900202, text: 'console.log("Hi");' }]
+  }, { __promptAnswers: promptAnswers }), {
+    type: 'choice',
+    choice_id: 99900201
+  });
+
+  assert.equal(getQuestionAnswer({
+    question: { id: 999003, type: 'choice', content: choicePrompt + ' سؤال مختلف' },
+    choices: [{ id: 99900301, text: 'console.log("Hello");' }]
+  }, { __promptAnswers: promptAnswers }), null);
+
+  assert.equal(getQuestionAnswer({
+    question: { id: 999004, type: 'choice', content: choicePrompt },
+    choices: [{ id: 99900401, text: 'console.log("Hello");' }, { id: 99900402, text: 'console.log("Hello");' }]
+  }, { __promptAnswers: promptAnswers }), null);
+
+  assert.deepEqual(getQuestionAnswer({
+    question: { id: 999005, type: 'description', content: codePrompt }
+  }, {
+    __promptAnswers: promptAnswers,
+    999005: { type: 'description', answer_code: 'print("course-specific")' }
+  }), {
+    type: 'description',
+    answer_code: 'print("course-specific")'
+  });
 });

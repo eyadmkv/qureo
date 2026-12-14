@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { DATA_DIR } from './paths.js';
+import { isRetryableNetworkError, isRetryableStatus, retryDelayMs as calculateRetryDelayMs, waitForRetry } from './retry.js';
 
 export const SPRIX_ORIGIN = 'https://egy.app.spx-learning-square.com';
 const SESSION_DIR = path.join(DATA_DIR, 'sprix');
@@ -321,14 +322,30 @@ function mergeSetCookies(current, response) {
     return [x.slice(0, i), x.slice(i + 1)];
   }));
   for (const header of headers) {
-    const first = String(header).split(';', 1)[0].trim();
+    const [first, ...attributes] = String(header).split(';');
     const i = first.indexOf('=');
     if (i < 1) continue;
-    const name = first.slice(0, i);
-    if (/max-age\s*=\s*0/i.test(header) || /expires\s*=\s*Thu,\s*01 Jan 1970/i.test(header)) cookies.delete(name);
-    else cookies.set(name, first.slice(i + 1));
+    const name = first.slice(0, i).trim();
+    let maxAge = null;
+    let expires = null;
+    for (const attribute of attributes) {
+      const separator = attribute.indexOf('=');
+      if (separator < 0) continue;
+      const key = attribute.slice(0, separator).trim().toLowerCase();
+      const value = attribute.slice(separator + 1).trim();
+      if (key === 'max-age' && /^-?\d+$/u.test(value)) {
+        const parsed = Number(value);
+        if (Number.isSafeInteger(parsed)) maxAge = parsed;
+      } else if (key === 'expires') {
+        const parsed = Date.parse(value);
+        if (Number.isFinite(parsed)) expires = parsed;
+      }
+    }
+    const expired = maxAge !== null ? maxAge <= 0 : expires !== null && expires <= Date.now();
+    if (expired) cookies.delete(name);
+    else cookies.set(name, first.slice(i + 1).trim());
   }
-  return [...cookies.entries()].map(([k, v]) => k + '=' + v).join('; ');
+  return [...cookies.entries()].map(([key, value]) => key + '=' + value).join('; ');
 }
 
 export class SprixHttpError extends Error {
@@ -447,7 +464,14 @@ export class SprixHttpClient {
     if (fs.existsSync(SESSION_PATH)) fs.rmSync(SESSION_PATH, { force: true });
   }
 
-  async request(apiPath, { method = 'GET', body, referer, headers = {} } = {}) {
+  async request(apiPath, {
+    method = 'GET',
+    body,
+    referer,
+    headers = {},
+    maxRetries = 2,
+    retryDelayMs = 250
+  } = {}) {
     const url = new URL(apiPath, this.origin + '/');
     if (url.origin !== this.origin || !url.pathname.startsWith('/api/v1/')) {
       throw new Error('Blocked SPRIX request outside this origin and /api/v1/.');
@@ -457,33 +481,78 @@ export class SprixHttpClient {
     if (method === 'GET' && body !== undefined) throw new Error('GET requests cannot include a body.');
 
     let response;
-    try {
-      response = await this.fetchImpl(url.href, {
-        method,
-        headers: {
-          Accept: 'application/json, text/plain, */*',
-          Origin: this.origin,
-          Referer: referer || this.origin + '/dashboard',
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0.0.0 Safari/537.36',
-          ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
-          ...headers,
-          Cookie: this.cookie
-        },
-        body: body === undefined ? undefined : JSON.stringify(body),
-        redirect: 'manual',
-        signal: AbortSignal.timeout(this.timeoutMs)
-      });
-    } catch (error) {
-      const timeout = error?.name === 'TimeoutError' || error?.name === 'AbortError';
-      throw new SprixHttpError(timeout
-        ? 'SPRIX request timed out: ' + method + ' ' + url.pathname
-        : 'SPRIX network request failed: ' + error.message, { code: timeout ? 'TIMEOUT' : 'NETWORK_ERROR' });
+    const retries = method === 'GET'
+      ? Math.min(5, Math.max(0, Number.isInteger(maxRetries) ? maxRetries : 2))
+      : 0;
+    const baseDelay = Math.min(5000, Math.max(0, Number(retryDelayMs) || 250));
+    for (let attempt = 0; ; attempt++) {
+      try {
+        response = await this.fetchImpl(url.href, {
+          method,
+          headers: {
+            Accept: 'application/json, text/plain, */*',
+            Origin: this.origin,
+            Referer: referer || this.origin + '/dashboard',
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0.0.0 Safari/537.36',
+            ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+            ...headers,
+            Cookie: this.cookie
+          },
+          body: body === undefined ? undefined : JSON.stringify(body),
+          redirect: 'manual',
+          signal: AbortSignal.timeout(this.timeoutMs)
+        });
+      } catch (error) {
+        const timeout = error?.name === 'TimeoutError' || error?.name === 'AbortError';
+        if (attempt < retries && isRetryableNetworkError(error)) {
+          await waitForRetry(calculateRetryDelayMs(null, attempt, baseDelay));
+          continue;
+        }
+        throw new SprixHttpError(timeout
+          ? 'SPRIX request timed out: ' + method + ' ' + url.pathname
+          : 'SPRIX network request failed: ' + error.message, {
+          code: timeout ? 'TIMEOUT' : 'NETWORK_ERROR'
+        });
+      }
+      const refreshedDuringRetry = mergeSetCookies(this.cookie, response);
+      if (refreshedDuringRetry !== this.cookie) {
+        this.cookie = refreshedDuringRetry;
+        if (this.persistSession && this.cookie) this.saveSession();
+        if (!this.cookie) {
+          if (this.persistSession) SprixHttpClient.clearSession();
+          this.persistSession = false;
+          throw new SprixHttpError('SPRIX cleared the session cookies. Sign in again before continuing.', {
+            code: 'AUTH_EXPIRED',
+            status: response.status
+          });
+        }
+      }
+      if (attempt < retries && isRetryableStatus(response.status)) {
+        const delay = calculateRetryDelayMs(response, attempt, baseDelay);
+        await response.body?.cancel().catch(() => {});
+        await waitForRetry(delay);
+        continue;
+      }
+      break;
     }
 
     const refreshed = mergeSetCookies(this.cookie, response);
     if (refreshed !== this.cookie) {
       this.cookie = refreshed;
-      if (this.persistSession) this.saveSession();
+      if (this.persistSession) {
+        if (this.cookie) {
+          this.saveSession();
+        } else {
+          SprixHttpClient.clearSession();
+          this.persistSession = false;
+        }
+      }
+      if (!this.cookie) {
+        throw new SprixHttpError('SPRIX cleared the session cookies. Sign in again before continuing.', {
+          code: 'AUTH_EXPIRED',
+          status: response.status
+        });
+      }
     }
 
     if ([301, 302, 303, 307, 308].includes(response.status)) {

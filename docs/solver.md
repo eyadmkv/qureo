@@ -41,6 +41,7 @@ The solver starts at the first unfinished chapter and refuses to jump over an ea
 - \`--interactive\`: request confirmation before starting each selected chapter.
 - \`--no-skip-completed\`: allow completed chapters inside an explicit range to be selected again. QUREO may reject repeated assessments.
 - \`--no-resume\`: ignore the previous local checkpoint for the startup message. QUREO's server progress remains authoritative.
+- `--retry-uncertain`: permit a new assessment attempt after an interrupted assessment operation. Run `qureo verify` first and use this only after reconciling the account state.
 - \`--dry-run\`: inspect the selected work without submitting answers or completing lessons.
 
 ## Python course support
@@ -78,6 +79,25 @@ The hidden browser is started once per solve run and reused for later lessons. I
 
 The local checkpoint records the last observed course, chapter, lesson, question and run state. If a request times out after QUREO may have accepted it, the checkpoint alone cannot prove the server-side result. Do not assume a timed-out submission failed or blindly retry it. Reconcile the account state before continuing.
 
+## Community JavaScript prompt answers
+
+The permissioned JavaScript chapter banks from Ahmed Ramey are indexed as a secondary fallback by exact normalized question prompt. Only non-empty `choice`, `code_replace`, and `code_fill` records are eligible. Duplicate prompts with conflicting answers are discarded. Choice answers must match exactly one live option's text and are submitted using that live option ID. Code answers are used only for a live code/description question with an exact prompt match. Source records in other modes remain available under `answers/community/` but are not auto-submitted. Course-specific question-ID answers and recovered QUREO answers take priority.
+
 ## Answer bank
 
 The solver reads course-specific answer files from \`answers/<course_id>.json\`. Keep answer banks local and review them before use. A missing or incorrect answer can cause QUREO to reject a submission.
+
+ 
+## Assessment bootstrap submissions
+
+Temporary assessment answers used to retrieve QUREO's official model answers are disabled by default. When a Python question has no valid saved answer, the solver stops before starting the assessment and reports the missing question IDs.
+
+Use `qureo python solve --bootstrap-answers` only when you intentionally accept that temporary answers will be submitted to your real QUREO account. A bootstrap submission can consume an attempt and may affect the assessment score. The solver then reads the official result and retries only when it has recovered new verified answers. This option is available only for the Python course.
+
+## Network retries
+
+QUREO and SPRIX retry transient failures on GET requests only. The clients honor the HTTP `Retry-After` header, otherwise use bounded exponential backoff. Assessment submissions, lesson completion, and other state-changing requests are never automatically retried because the server may have processed a request before the connection failed.
+
+## Local database recovery
+
+QStudy creates a SQLite backup after database initialization and schema setup. If the main database fails SQLite's integrity check on the next launch, the damaged file and its sidecars are preserved with a timestamp and the last valid backup is restored. If no valid backup exists, the damaged file is preserved and a fresh database is initialized. Run `qureo database --check` to inspect SQLite integrity and foreign-key violations.

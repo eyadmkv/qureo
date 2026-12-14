@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { SESSION_PATH } from './paths.js';
+import { isRetryableNetworkError, isRetryableStatus, retryDelayMs, waitForRetry } from './retry.js';
 
 export const PORTAL = 'https://me-portal.qureo.education';
 export const COURSE_ORIGIN = 'https://me-tp.qureo.education';
@@ -49,6 +50,8 @@ function parseSetCookie(header, requestUrl) {
     name: first.slice(0, split).trim(), value: first.slice(split + 1).trim(),
     domain: url.hostname, hostOnly: true, path: '/', secure: false, expires: null
   };
+  let maxAgeExpiry = null;
+  let expiresAttribute = null;
   for (const raw of attrs) {
     const [name, ...valueParts] = raw.trim().split('=');
     const key = name.toLowerCase();
@@ -62,9 +65,16 @@ function parseSetCookie(header, requestUrl) {
         cookie.sameSite = sameSite[0].toUpperCase() + sameSite.slice(1);
       }
     }
-    if (key === 'max-age') cookie.expires = Date.now() + Math.max(0, Number(value) || 0) * 1000;
-    if (key === 'expires' && value) { const date = Date.parse(value); if (Number.isFinite(date)) cookie.expires = date; }
+    if (key === 'max-age' && /^-?\d+$/u.test(value)) {
+      const seconds = Number(value);
+      if (Number.isSafeInteger(seconds)) maxAgeExpiry = Date.now() + Math.max(0, seconds) * 1000;
+    }
+    if (key === 'expires' && value) {
+      const date = Date.parse(value);
+      if (Number.isFinite(date)) expiresAttribute = date;
+    }
   }
+  cookie.expires = maxAgeExpiry ?? expiresAttribute;
   return cookie;
 }
 
@@ -76,7 +86,9 @@ class CookieJar {
       const cookie = parseSetCookie(header, url);
       if (!cookie) continue;
       this.cookies = this.cookies.filter(c => !(c.name === cookie.name && c.domain === cookie.domain && c.path === cookie.path));
-      if (!header.toLowerCase().includes('max-age=0') && !/expires=Thu, 01 Jan 1970/i.test(header)) this.cookies.push(cookie);
+      const expired = /(?:^|;)\s*max-age\s*=\s*0(?:;|$)/i.test(header) ||
+        (cookie.expires !== null && cookie.expires <= Date.now());
+      if (!expired) this.cookies.push(cookie);
     }
   }
   header(url) {
@@ -85,7 +97,8 @@ class CookieJar {
     this.cookies = this.cookies.filter(c => !c.expires || c.expires > now);
     return this.cookies.filter(c => {
       const domainOk = c.hostOnly ? u.hostname === c.domain : (u.hostname === c.domain || u.hostname.endsWith(`.${c.domain}`));
-      return domainOk && u.pathname.startsWith(c.path) && (!c.secure || u.protocol === 'https:');
+      const pathOk = u.pathname === c.path || u.pathname.startsWith(c.path.endsWith('/') ? c.path : c.path + '/');
+      return domainOk && pathOk && (!c.secure || u.protocol === 'https:');
     }).map(c => `${c.name}=${c.value}`).join('; ');
   }
 }
@@ -99,8 +112,10 @@ function assertQureoUrl(url) {
 }
 
 export class QureoHttpClient {
-  constructor(cookies = []) {
+  constructor(cookies = [], { persistSession = false, metadata = {} } = {}) {
     this.jar = new CookieJar(cookies);
+    this.persistSession = Boolean(persistSession);
+    this.metadata = metadata && typeof metadata === 'object' ? metadata : {};
   }
 
   async request(url, options = {}) {
@@ -119,22 +134,47 @@ export class QureoHttpClient {
       ? Math.min(120000, Math.max(1000, Number(options.timeoutMs)))
       : 30000;
     const fetchOptions = { ...options };
+    const maxRetries = ['GET', 'HEAD'].includes(String(method).toUpperCase())
+      ? Math.min(5, Math.max(0, Number.isInteger(options.maxRetries) ? options.maxRetries : 2))
+      : 0;
+    const retryBaseDelayMs = Math.min(5000, Math.max(0, Number(options.retryDelayMs) || 250));
     delete fetchOptions.timeoutMs;
+    delete fetchOptions.maxRetries;
+    delete fetchOptions.retryDelayMs;
 
     for (let hop = 0; hop <= 5; hop++) {
-      const headers = { ...baseHeaders };
-      const cookie = this.jar.header(currentUrl);
-      if (cookie) headers.Cookie = cookie;
-      const response = await fetch(currentUrl, {
-        ...fetchOptions,
-        method,
-        body,
-        headers,
-        redirect: 'manual',
-        signal: AbortSignal.timeout(timeoutMs)
-      });
-      this.jar.absorb(response, currentUrl);
-
+      let response;
+      for (let attempt = 0; ; attempt++) {
+        const headers = { ...baseHeaders };
+        const previousCookies = JSON.stringify(this.jar.cookies);
+        const cookie = this.jar.header(currentUrl);
+        if (cookie) headers.Cookie = cookie;
+        try {
+          response = await fetch(currentUrl, {
+            ...fetchOptions,
+            method,
+            body,
+            headers,
+            redirect: 'manual',
+            signal: AbortSignal.timeout(timeoutMs)
+          });
+        } catch (error) {
+          if (attempt >= maxRetries || !isRetryableNetworkError(error)) throw error;
+          await waitForRetry(retryDelayMs(null, attempt, retryBaseDelayMs));
+          continue;
+        }
+        this.jar.absorb(response, currentUrl);
+        if (this.persistSession && JSON.stringify(this.jar.cookies) !== previousCookies) {
+          this.saveSession();
+        }
+        if (attempt < maxRetries && isRetryableStatus(response.status)) {
+          const delay = retryDelayMs(response, attempt, retryBaseDelayMs);
+          await response.body?.cancel().catch(() => {});
+          await waitForRetry(delay);
+          continue;
+        }
+        break;
+      }
       const location = response.headers.get('location');
       const isRedirect = [301, 302, 303, 307, 308].includes(response.status) && location;
       if (!isRedirect || redirectMode === 'manual') return response;
@@ -258,8 +298,17 @@ export class QureoHttpClient {
   }
 
   saveSession(metadata = {}) {
-    const payload = JSON.stringify({ version: 1, savedAt: new Date().toISOString(), cookies: this.jar.cookies, metadata });
-    fs.writeFileSync(SESSION_PATH, protect(payload), { encoding: 'utf8', mode: 0o600 });
+    this.metadata = { ...this.metadata, ...metadata };
+    const payload = JSON.stringify({
+      version: 1,
+      savedAt: new Date().toISOString(),
+      cookies: this.jar.cookies,
+      metadata: this.metadata
+    });
+    const temporaryPath = SESSION_PATH + '.tmp';
+    fs.writeFileSync(temporaryPath, protect(payload), { encoding: 'utf8', mode: 0o600 });
+    fs.renameSync(temporaryPath, SESSION_PATH);
+    this.persistSession = true;
   }
 
   static loadSession() {
@@ -267,8 +316,16 @@ export class QureoHttpClient {
     let payload;
     try { payload = JSON.parse(unprotect(fs.readFileSync(SESSION_PATH, 'utf8'))); }
     catch { throw new Error('Could not decrypt the saved session. Log in again under the same Windows user account.'); }
-    if (!Array.isArray(payload.cookies)) throw new Error('Saved session is invalid. Run qureo login again.');
-    return new QureoHttpClient(payload.cookies);
+    if (payload?.version !== 1 || !Array.isArray(payload.cookies) ||
+        payload.cookies.some(cookie => !cookie || typeof cookie.name !== 'string' ||
+          typeof cookie.value !== 'string' || typeof cookie.domain !== 'string' ||
+          typeof cookie.path !== 'string')) {
+      throw new Error('Saved session is invalid. Run qureo login again.');
+    }
+    return new QureoHttpClient(payload.cookies, {
+      persistSession: true,
+      metadata: payload.metadata
+    });
   }
 
   static clearSession() {

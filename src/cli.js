@@ -7,7 +7,8 @@ import path from 'node:path';
 import {
   getStats, listExercises, listSolutions, saveApiCourse, saveApiChapter, syncApiChapters,
   saveApiQuestion, listApiCourses, listApiChapters, getApiChapter,
-  saveCustomAnswer, saveRetrievedAnswer, findApiQuestion, getCustomAnswer, listCustomAnswers
+  saveCustomAnswer, saveRetrievedAnswer, findApiQuestion, getCustomAnswer, listCustomAnswers,
+  checkDatabaseIntegrity
 } from './db.js';
 import { QureoHttpClient, API_BASE, COURSE_ORIGIN } from './http.js';
 import { askHidden } from './hiddenInput.js';
@@ -103,9 +104,15 @@ function extractQuestion(item) {
   return { id: q.id, type: q.type || 'unknown', prompt: prompt || snippets.join('\n'), choices, snippets };
 }
 
-function isChapterCompleted(progress) {
-  return Boolean(progress?.completed_at || progress?.is_completed === true ||
-    progress?.completed === true || progress?.completed === 1);
+function isChapterCompleted(progress, chapter = null) {
+  const explicitlyCompleted = progress?.completed_at != null && progress.completed_at !== '' ||
+    progress?.is_completed === true || progress?.is_completed === 1 ||
+    progress?.completed === true || progress?.completed === 1;
+  const questionCount = Number(chapter?.question_count ?? progress?.question_count ?? 0);
+  const bestCorrectCount = Number(progress?.best_correct_count ?? 0);
+  return Boolean(explicitlyCompleted ||
+    (Number.isInteger(questionCount) && questionCount > 0 &&
+      Number.isFinite(bestCorrectCount) && bestCorrectCount >= questionCount));
 }
 
 function getChapterGemReward(progress) {
@@ -218,7 +225,7 @@ program.command('me')
         const progressRows = asArray(progressRaw);
         const progressById = new Map(progressRows.map(row => [String(row.chapter_id), row]));
         const completed = chapters.filter(chapter =>
-          isChapterCompleted(progressById.get(String(chapter.id)))
+          isChapterCompleted(progressById.get(String(chapter.id)), chapter)
         );
         const inProgress = chapters.filter(chapter => {
           const row = progressById.get(String(chapter.id));
@@ -725,7 +732,9 @@ function configureSolveCommand(command, { includeCourse = true } = {}) {
     .option('--interactive', 'Ask before starting each chapter')
     .option('--no-skip-completed', 'Revisit completed chapters inside an explicit chapter range')
     .option('--no-resume', 'Ignore the previous local checkpoint')
-    .option('--auto-answers', 'Download/cache the public Python guide and infer missing assessment mappings');
+    .option('--retry-uncertain', 'Allow a new attempt after a previous assessment operation was interrupted')
+    .option('--auto-answers', 'Download/cache the public Python guide and infer missing assessment mappings')
+    .option('--bootstrap-answers', 'Allow temporary Python assessment submissions to retrieve official model answers');
 }
 
 async function runSolve(courseId, chapterRange, options) {
@@ -765,7 +774,9 @@ async function runSolve(courseId, chapterRange, options) {
       shouldContinue: confirmChapter,
       skipCompleted: options.skipCompleted !== false,
       resume: options.resume !== false,
+      retryUncertain: Boolean(options.retryUncertain),
       autoAnswers: Boolean(options.autoAnswers),
+      bootstrapAnswers: Boolean(options.bootstrapAnswers),
       onProgress: message => console.log(message)
     });
     console.log(result.summary);
@@ -1003,10 +1014,10 @@ answers.command('sync')
 
 
 answers.command('sync-community')
-  .description('Download the third-party QUREO answer archive into ignored local data for ID-validated fallback matching')
+  .description('Install the bundled community QUREO answer archive into ignored local data for ID-validated fallback matching')
   .action(async () => {
     console.log('Source: https://github.com/kky84rgkjy-maker/mohammad/blob/main/qureo_answers.json');
-    console.log('Downloading the pinned public archive. The source data stays in ignored local data and is not copied into the repository.');
+    console.log('Using the permissioned answer bank bundled in answers/community. Installing a local copy for offline solver fallback.');
     const result = await syncCommunityAnswers();
     console.log(`Saved ${result.answerCount} answer(s) across ${result.chapterCount} chapter groups.`);
     console.log(`Types: ${result.choiceCount} choice | ${result.descriptionCount} code`);
@@ -1198,8 +1209,21 @@ program.command('stats')
   });
 
 program.command('database')
-  .description('Show the SQLite database path')
-  .action(() => console.log(DB_PATH));
+  .description('Show the SQLite database path and optionally check database integrity')
+  .option('--check', 'Run SQLite integrity and foreign-key checks')
+  .action(options => {
+    console.log(DB_PATH);
+    if (!options.check) return;
+    const result = checkDatabaseIntegrity();
+    console.log('SQLite quick_check: ' + result.integrity);
+    console.log('Foreign-key violations: ' + result.foreignKeyViolations.length);
+    if (result.foreignKeyViolations.length) {
+      for (const violation of result.foreignKeyViolations) {
+        console.log('  ' + JSON.stringify(violation));
+      }
+    }
+    if (!result.ok) process.exitCode = 1;
+  });
 
 registerSprixCommands(program);
 

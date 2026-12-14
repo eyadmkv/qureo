@@ -261,3 +261,117 @@ test('rejects cURL requests outside the SPRIX HTTPS origin', () => {
     /Only HTTPS SPRIX/u
   );
 });
+
+
+test('SPRIX cookie refresh honors Max-Age over Expires', async () => {
+  const futureMaxAge = new SprixHttpClient({
+    cookie: 'session=old',
+    fetchImpl: async () => new Response('{}', {
+      headers: { 'set-cookie': 'session=new; Max-Age=3600; Expires=Thu, 01 Jan 1970 00:00:00 GMT' }
+    })
+  });
+  await futureMaxAge.request('/api/v1/subjects');
+  assert.equal(futureMaxAge.cookie, 'session=new');
+
+  const expiredMaxAge = new SprixHttpClient({
+    cookie: 'session=old; keep=yes',
+    fetchImpl: async () => new Response('{}', {
+      headers: { 'set-cookie': 'session=; Expires=Fri, 01 Jan 2038 00:00:00 GMT; Max-Age=-1' }
+    })
+  });
+  await expiredMaxAge.request('/api/v1/subjects');
+  assert.equal(expiredMaxAge.cookie, 'keep=yes');
+});
+
+
+test('clears persisted SPRIX sessions when the server expires every cookie', async () => {
+  const originalClear = SprixHttpClient.clearSession;
+  let clearCalls = 0;
+  SprixHttpClient.clearSession = () => { clearCalls++; };
+  try {
+    const client = new SprixHttpClient({
+      cookie: 'session=old',
+      fetchImpl: async () => new Response('{}', {
+        headers: { 'set-cookie': 'session=; Max-Age=0' }
+      })
+    });
+    client.persistSession = true;
+    await assert.rejects(() => client.request('/api/v1/subjects'), error => error.code === 'AUTH_EXPIRED');
+    assert.equal(client.cookie, '');
+    assert.equal(client.persistSession, false);
+    assert.equal(clearCalls, 1);
+  } finally {
+    SprixHttpClient.clearSession = originalClear;
+  }
+});
+
+
+test('retries transient SPRIX GET responses and honors Retry-After', async () => {
+  let calls = 0;
+  const http = new SprixHttpClient({
+    cookie: 'session=x',
+    fetchImpl: async () => {
+      calls++;
+      if (calls === 1) return new Response('busy', {
+        status: 503,
+        headers: { 'retry-after': '0' }
+      });
+      return new Response(JSON.stringify({ success: true, data: [] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' }
+      });
+    }
+  });
+  const result = await http.request('/api/v1/subjects', {
+    method: 'GET',
+    retryDelayMs: 0
+  });
+  assert.deepEqual(result.data, []);
+  assert.equal(calls, 2);
+});
+
+test('does not retry a failed SPRIX state-changing request', async () => {
+  let calls = 0;
+  const http = new SprixHttpClient({
+    cookie: 'session=x',
+    fetchImpl: async () => {
+      calls++;
+      return new Response('{}', { status: 503 });
+    }
+  });
+  await assert.rejects(
+    () => http.request('/api/v1/chapters/120/complete', {
+      method: 'PUT',
+      retryDelayMs: 0
+    }),
+    error => error.code === 'HTTP_ERROR'
+  );
+  assert.equal(calls, 1);
+});
+
+
+test('uses rotated SPRIX cookies on the next retry attempt', async () => {
+  let calls = 0;
+  let secondCookie = null;
+  const http = new SprixHttpClient({
+    cookie: 'session=old',
+    fetchImpl: async (_url, options) => {
+      calls++;
+      if (calls === 1) return new Response('busy', {
+        status: 503,
+        headers: {
+          'retry-after': '0',
+          'set-cookie': 'session=new; Path=/; Secure'
+        }
+      });
+      secondCookie = new Headers(options.headers).get('cookie');
+      return new Response(JSON.stringify({ success: true, data: [] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' }
+      });
+    }
+  });
+  await http.request('/api/v1/subjects', { method: 'GET', retryDelayMs: 0 });
+  assert.equal(secondCookie, 'session=new');
+  assert.equal(http.cookie, 'session=new');
+});
