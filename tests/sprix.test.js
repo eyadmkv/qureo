@@ -138,8 +138,8 @@ test('saves local SPRIX reference keys and grades practice without exposing the 
     if (listSprixPracticeQuestions().length !== 0) throw new Error('Unkeyed questions must not appear in practice.');
     saveSprixReferenceKey('spx_test_1', 'A', 'Verified from the lesson.');
     const candidates = listSprixKeyCandidates();
-    if (candidates.length !== 1 || candidates[0].hasReferenceKey) {
-      throw new Error('Key candidates must omit answer values.');
+    if (candidates.length !== 1 || !candidates[0].hasReferenceKey || Object.hasOwn(candidates[0], 'correctOption')) {
+      throw new Error('Key candidates must identify saved keys without exposing their values.');
     }
     const questions = listSprixPracticeQuestions();
     if (questions.length !== 1 || Object.hasOwn(questions[0], 'correctOption')) {
