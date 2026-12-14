@@ -837,6 +837,45 @@ test('runs the unchanged starter code for the exact run-only exercise in lesson 
   assert.equal(calls.at(-1).path, '/api/study/students/lectures/' + lectureId + '/complete');
 });
 
+test('runs the unchanged starter code for the second run-only Python exercise group', async () => {
+  const prompt = 'افحص الكود واضغط تشغيل الكود دون تعديل الأسطر.';
+  const { client, calls } = createClient({
+    talks: [
+      {
+        id: '51100203005',
+        type: 'try',
+        body: {
+          question: { text: prompt },
+          codes: [{ lang: 'python' }]
+        }
+      },
+      codeTalk('85', 'print("after second run-only group")')
+    ]
+  });
+  const browserCalls = [];
+  const lectureBrowser = {
+    async runCodeExercise(lessonId, lectureUrl, options) {
+      browserCalls.push({ lessonId, lectureUrl, options });
+      return { clicked: true };
+    }
+  };
+
+  const result = await solvePythonLecture(client, chapterId, { id: lectureId }, {
+    lectureBrowser
+  });
+
+  assert.equal(result.solved, 2);
+  assert.deepEqual(browserCalls, [{
+    lessonId: lectureId,
+    lectureUrl: 'https://me-tp.qureo.education/chapter/700/lecture/7001',
+    options: { talkId: '51100203005', prompt }
+  }]);
+  assert.equal(calls.some(call => call.method === 'PUT' &&
+    call.path.endsWith('/lecture-talks/51100203005')), false);
+  assert.equal(calls.some(call => call.method === 'PUT' &&
+    call.path.endsWith('/lecture-talks/85')), true);
+});
+
 test('skips the run-only Python exercise when QUREO already exposes its execution flag', async () => {
   const { client, calls } = createClient({
     talks: [{
