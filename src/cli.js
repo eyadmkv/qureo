@@ -906,7 +906,7 @@ program.command('questions <chapterId>')
   .action(async chapterId => withClient(async (client, user) => {
     const candidates = [
       ...(user?.available_courses || []).map(course => ({
-        id: String(course?.content_id || course?.id || course || '')
+        id: String(course?.content_id || course?.course_id || course?.id || course || '')
       })),
       ...listApiCourses().map(course => ({ id: String(course.course_id || '') })),
       { id: PYTHON_COURSE_ID },
