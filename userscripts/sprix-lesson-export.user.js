@@ -4,8 +4,8 @@
 // @version      1.0.0
 // @description  Export the visible SPRIX lesson page as a UTF-8 text file.
 // @match        https://egy.app.spx-learning-square.com/*
-// @match        *://*.spx-learning-square.com/*
-// @match        *://spx-learning-square.com/*
+// @match        https://*.spx-learning-square.com/*
+// @match        https://spx-learning-square.com/*
 // @run-at       document-idle
 // @noframes
 // @grant        none
