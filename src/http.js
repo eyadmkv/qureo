@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { SESSION_PATH } from './paths.js';
+import { isRetryableNetworkError, isRetryableStatus, retryDelayMs, waitForRetry } from './retry.js';
 
 export const PORTAL = 'https://me-portal.qureo.education';
 export const COURSE_ORIGIN = 'https://me-tp.qureo.education';
@@ -133,22 +134,47 @@ export class QureoHttpClient {
       ? Math.min(120000, Math.max(1000, Number(options.timeoutMs)))
       : 30000;
     const fetchOptions = { ...options };
+    const maxRetries = ['GET', 'HEAD'].includes(String(method).toUpperCase())
+      ? Math.min(5, Math.max(0, Number.isInteger(options.maxRetries) ? options.maxRetries : 2))
+      : 0;
+    const retryBaseDelayMs = Math.min(5000, Math.max(0, Number(options.retryDelayMs) || 250));
     delete fetchOptions.timeoutMs;
+    delete fetchOptions.maxRetries;
+    delete fetchOptions.retryDelayMs;
 
     for (let hop = 0; hop <= 5; hop++) {
-      const headers = { ...baseHeaders };
-      const previousCookies = JSON.stringify(this.jar.cookies);
-      const cookie = this.jar.header(currentUrl);
-      if (cookie) headers.Cookie = cookie;
-      const response = await fetch(currentUrl, {
-        ...fetchOptions,
-        method,
-        body,
-        headers,
-        redirect: 'manual',
-        signal: AbortSignal.timeout(timeoutMs)
-      });
-      this.jar.absorb(response, currentUrl);
+      let response;
+      for (let attempt = 0; ; attempt++) {
+        const headers = { ...baseHeaders };
+        const previousCookies = JSON.stringify(this.jar.cookies);
+        const cookie = this.jar.header(currentUrl);
+        if (cookie) headers.Cookie = cookie;
+        try {
+          response = await fetch(currentUrl, {
+            ...fetchOptions,
+            method,
+            body,
+            headers,
+            redirect: 'manual',
+            signal: AbortSignal.timeout(timeoutMs)
+          });
+        } catch (error) {
+          if (attempt >= maxRetries || !isRetryableNetworkError(error)) throw error;
+          await waitForRetry(retryDelayMs(null, attempt, retryBaseDelayMs));
+          continue;
+        }
+        this.jar.absorb(response, currentUrl);
+        if (this.persistSession && JSON.stringify(this.jar.cookies) !== previousCookies) {
+          this.saveSession();
+        }
+        if (attempt < maxRetries && isRetryableStatus(response.status)) {
+          const delay = retryDelayMs(response, attempt, retryBaseDelayMs);
+          await response.body?.cancel().catch(() => {});
+          await waitForRetry(delay);
+          continue;
+        }
+        break;
+      }
       if (this.persistSession && JSON.stringify(this.jar.cookies) !== previousCookies) {
         this.saveSession();
       }
