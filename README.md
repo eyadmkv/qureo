@@ -132,6 +132,8 @@ For English Financial Literacy (subject 3), run `sprix bank import-english` to i
 
 See the [SPRIX local study guide](docs/sprix.md) and the [SPRIX API CLI guide](docs/sprix-api.md). Captured lessons, sessions, exports, and personal notes stay under `data/sprix/`, which is excluded from Git.
 
+For browser-based lesson capture, install the standalone [Tampermonkey lesson exporter](userscripts/sprix-lesson-export.user.js). It downloads the visible lesson text as a UTF-8 file that can be passed to `qureo sprix capture --file`. Installation steps and the CLI capture command are documented in [`userscripts/README.md`](userscripts/README.md).
+
 ## Solver safety
 
 The solver processes chapters and lessons sequentially. It checks the live question type and option IDs before submitting. When a stored answer no longer matches the live question type, it can use a type-safe temporary answer to complete an attempt, retrieve the official model answer from QUREO's result, save it, and retry. Temporary answers are reported in the run log; results that do not expose usable official answers stop the run. The solver initializes each lesson before requesting completion and checks QUREO's chapter progress, including the best-correct count, before moving on.
