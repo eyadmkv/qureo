@@ -72,12 +72,13 @@ export function summarizeSprixCurriculum(snapshot) {
 export const DEFAULT_SOLVE_TARGETS = Object.freeze(['javascript', 'sprix']);
 
 const SOLVE_OPTIONS = [
-  { id: 'javascript', label: 'JavaScript', service: 'QUREO' },
+  { id: 'javascript', label: 'JavaScript (Arabic)', service: 'QUREO' },
+  { id: 'javascript_en', label: 'JavaScript (English)', service: 'QUREO' },
   { id: 'python', label: 'Python', service: 'QUREO' },
   { id: 'sprix', label: 'SPRIX', service: 'SPRIX' }
 ];
 
-export function createSolvePlan(selected, { dryRun = false } = {}) {
+export function createSolvePlan(selected, { dryRun = false, targetChapter = null } = {}) {
   if (!Array.isArray(selected)) throw new TypeError('Selected solve targets must be an array.');
   const selectedIds = new Set(selected);
   const validIds = new Set(SOLVE_OPTIONS.map(option => option.id));
@@ -87,9 +88,9 @@ export function createSolvePlan(selected, { dryRun = false } = {}) {
   return SOLVE_OPTIONS.filter(option => selectedIds.has(option.id)).map(option => {
     let service;
     let args;
-    if (option.id === 'javascript') {
+    if (option.id === 'javascript' || option.id === 'javascript_en') {
       service = 'qureo';
-      args = ['solve', '--course', 'javascript_ar'];
+      args = ['solve', '--course', option.id === 'javascript_en' ? 'javascript_en' : 'javascript_ar'];
     } else if (option.id === 'python') {
       service = 'qureo';
       args = ['python', 'solve'];
@@ -98,6 +99,7 @@ export function createSolvePlan(selected, { dryRun = false } = {}) {
       args = ['solve'];
     }
 
+    if (targetChapter && service === 'qureo') args.push(String(targetChapter));
     if (dryRun) args.push('--dry-run');
     else if (service === 'qureo') args.push('--interactive');
 
@@ -323,14 +325,17 @@ async function runServiceAsync(service, args = []) {
   });
 }
 
-async function solve({ dryRun = false } = {}) {
+async function solve({ dryRun = false, targetChapter = null } = {}) {
   const selected = await chooseSolveTargets();
   if (!selected.length) {
     console.log('Solve selection cancelled.');
     return;
   }
 
-  const plan = createSolvePlan(selected, { dryRun });
+  if (targetChapter && !selected.some(target => target !== 'sprix')) {
+    throw new Error('A chapter target can only be used with a QUREO course.');
+  }
+  const plan = createSolvePlan(selected, { dryRun, targetChapter });
   const groups = splitSolvePlan(plan);
   let failures = 0;
 
@@ -386,7 +391,8 @@ function printSolveHelp() {
   console.log('Usage: qstudy solve [--dry-run]');
   console.log('');
   console.log('Choose one or more targets with the interactive checklist:');
-  console.log('  JavaScript  QUREO JavaScript course');
+  console.log('  JavaScript  QUREO Arabic JavaScript course');
+  console.log('  JavaScript (English)  QUREO English JavaScript course');
   console.log('  Python      QUREO Python course');
   console.log('  SPRIX       SPRIX financial-literacy course');
   console.log('');
@@ -528,7 +534,10 @@ function printHelp() {
   console.log('  qstudy web --no-open         Do not launch a browser automatically');
   console.log('  qstudy sync                  Refresh QUREO and SPRIX progress');
   console.log('  qstudy status                Validate both saved sessions');
-  console.log('  qstudy solve                 Choose JavaScript, Python and/or SPRIX');
+  console.log('  qstudy solve                 Choose JavaScript Arabic/English, Python and/or SPRIX');
+  console.log('  qstudy solve to 10           Solve QUREO through chapter 10');
+  console.log('  qstudy solve till 10         Alias for solve to 10');
+  console.log('  qstudy solve 3-10            Solve QUREO chapters 3 through 10');
   console.log('  qstudy solve --dry-run       Preview selected solvers without submitting');
   console.log('  qstudy qureo <command>       Run an existing QUREO command');
   console.log('  qstudy sprix <command>       Run an existing SPRIX command');
@@ -565,9 +574,21 @@ export async function runQStudy(args = process.argv.slice(2)) {
       printSolveHelp();
       return;
     }
-    const unsupported = rest.filter(argument => argument !== '--dry-run');
+    const positional = rest.filter(argument => !argument.startsWith('--'));
+    const unsupported = rest.filter(argument => argument.startsWith('--') && argument !== '--dry-run');
     if (unsupported.length) throw new Error('Unsupported qstudy solve option(s): ' + unsupported.join(' '));
-    return solve({ dryRun: rest.includes('--dry-run') });
+    let targetChapter = null;
+    if (positional.length === 1) {
+      targetChapter = positional[0];
+    } else if (positional.length === 2 && ['to', 'till'].includes(positional[0].toLowerCase())) {
+      targetChapter = positional[1];
+    } else if (positional.length) {
+      throw new Error('Usage: qstudy solve [<chapterRange> | to <chapter> | till <chapter>] [--dry-run]');
+    }
+    if (targetChapter && !/^\d+(?:\s*-\s*\d+)?$/u.test(targetChapter)) {
+      throw new Error('Chapter target must be a positive chapter number or ascending range, for example 10 or 3-10.');
+    }
+    return solve({ dryRun: rest.includes('--dry-run'), targetChapter });
   }
   if (command === 'sync') {
     syncServices();
