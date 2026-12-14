@@ -154,6 +154,25 @@ test('dashboard exposes SPRIX practice questions without answer keys', async t =
   }
 });
 
+test('dashboard rejects incomplete SPRIX lesson captures before writing local data', async t => {
+  const server = await startDashboardServer({ port: 0, open: false });
+  t.after(() => new Promise(resolve => server.close(resolve)));
+
+  const baseUrl = 'http://127.0.0.1:' + server.address().port;
+  const response = await fetch(baseUrl + '/api/sprix-capture', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Origin: baseUrl,
+      'Sec-Fetch-Site': 'same-origin'
+    },
+    body: JSON.stringify({ title: 'Lesson', unit: 'Unit', rawText: 'too short' })
+  });
+
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).error, /too short|500 characters/i);
+});
+
 test('dashboard rejects SPRIX practice mutations for unknown local questions', async t => {
   const server = await startDashboardServer({ port: 0, open: false });
   t.after(() => new Promise(resolve => server.close(resolve)));
@@ -271,6 +290,8 @@ test('dashboard avoids redundant KPI cards and generic solver filler', () => {
   assert.match(html, /QUREO chapter completion, SPRIX curriculum/);
   assert.match(html, /QUREO courses run one after another/);
   assert.match(html, /id="saveAnswerButton"/);
+  assert.match(html, /id="sprixCaptureText"/);
+  assert.match(html, /id="captureSprixLessonButton"/);
   assert.match(html, /id="sprixPracticeQuestion"/);
   assert.match(html, /id="saveSprixKeyButton"/);
   assert.match(html, /id="checkSprixPracticeButton"/);
