@@ -23,6 +23,15 @@ const MAX_LOG_CHARS = 90000;
 const SOLVE_TARGETS = new Set(['javascript', 'javascript_en', 'python', 'sprix']);
 const TOOL_ACTIONS = Object.freeze({
   'qureo-verify-preview': { service: 'qureo', label: 'QUREO verification preview', args: ['verify', '--dry-run'] },
+  'qureo-courses': { service: 'qureo', label: 'QUREO courses', args: ['courses'] },
+  'qureo-me': { service: 'qureo', label: 'QUREO account profile', args: ['me'] },
+  'qureo-check': { service: 'qureo', label: 'QUREO session check', args: ['check'] },
+  'qureo-public-guide-sync': { service: 'qureo', label: 'QUREO public guide sync', args: ['answers', 'sync'] },
+  'qureo-python-guide-sync': { service: 'qureo', label: 'QUREO Python guide sync', args: ['answers', 'sync-python'] },
+  'qureo-python-guide-search': { service: 'qureo', label: 'QUREO Python guide search', args: ['answers', 'search-python'], requiresArgument: true },
+  'qureo-result': { service: 'qureo', label: 'QUREO chapter result', args: ['result'], requiresArgument: true },
+  'qureo-history': { service: 'qureo', label: 'QUREO command history', args: ['history'] },
+  'qureo-exercises': { service: 'qureo', label: 'QUREO exercises', args: ['exercises'] },
   'qureo-export': { service: 'qureo', label: 'QUREO export', args: ['export'] },
   'qureo-progress': { service: 'qureo', label: 'QUREO progress', args: ['progress'] },
   'qureo-stats': { service: 'qureo', label: 'QUREO statistics', args: ['stats'] },
@@ -33,6 +42,19 @@ const TOOL_ACTIONS = Object.freeze({
   'qureo-lessons': { service: 'qureo', label: 'QUREO lesson list', args: ['lessons'], requiresArgument: true },
   'qureo-questions': { service: 'qureo', label: 'QUREO chapter questions', args: ['questions'], requiresArgument: true },
   'sprix-curriculum': { service: 'sprix', label: 'SPRIX curriculum', args: ['curriculum'] },
+  'sprix-sync': { service: 'sprix', label: 'SPRIX curriculum sync', args: ['sync'] },
+  'sprix-catalog': { service: 'sprix', label: 'SPRIX course catalog', args: ['catalog'] },
+  'sprix-status': { service: 'sprix', label: 'SPRIX local study status', args: ['status'] },
+  'sprix-session-status': { service: 'sprix', label: 'SPRIX session status', args: ['session', 'status'] },
+  'sprix-clipboard': { service: 'sprix', label: 'SPRIX clipboard inspection', args: ['clipboard'] },
+  'sprix-lessons': { service: 'sprix', label: 'SPRIX captured lessons', args: ['lessons'] },
+  'sprix-lesson': { service: 'sprix', label: 'SPRIX captured lesson', args: ['lesson'], requiresArgument: true },
+  'sprix-questions': { service: 'sprix', label: 'SPRIX captured questions', args: ['questions'] },
+  'sprix-question': { service: 'sprix', label: 'SPRIX captured question', args: ['question'], requiresArgument: true },
+  'sprix-practice': { service: 'sprix', label: 'SPRIX offline practice', args: ['practice'], optionalArgument: true },
+  'sprix-export': { service: 'sprix', label: 'SPRIX local export', args: ['export'] },
+  'sprix-chapter': { service: 'sprix', label: 'SPRIX chapter details', args: ['chapter'], requiresArgument: true },
+  'sprix-review-items': { service: 'sprix', label: 'SPRIX review items', args: ['review', 'items'], requiresArgument: true },
   'sprix-progress': { service: 'sprix', label: 'SPRIX progress', args: ['progress'] },
   'sprix-bank-status': { service: 'sprix', label: 'SPRIX answer-bank status', args: ['bank', 'status'] },
   'sprix-bank-import-english': { service: 'sprix', label: 'SPRIX English bank import', args: ['bank', 'import-english'] },
@@ -628,7 +650,7 @@ function startToolCommand({ action, argument = '' }) {
     error.statusCode = 400;
     throw error;
   }
-  if (!tool.requiresArgument && value) {
+  if (!tool.requiresArgument && !tool.optionalArgument && value) {
     const error = new Error('This tool does not accept an additional argument.');
     error.statusCode = 400;
     throw error;
