@@ -20,7 +20,7 @@ const CHECKPOINT_PATH = path.join(DATA_DIR, 'solve-checkpoint.json');
 const MAX_BODY_BYTES = 16 * 1024;
 const MAX_LOG_LINES = 600;
 const MAX_LOG_CHARS = 90000;
-const SOLVE_TARGETS = new Set(['javascript', 'python', 'sprix']);
+const SOLVE_TARGETS = new Set(['javascript', 'javascript_en', 'python', 'sprix']);
 
 let currentJob = null;
 let jobSequence = 0;
@@ -126,6 +126,11 @@ export function buildDashboardSnapshot() {
         sessionStored: fs.existsSync(SPRIX_SESSION_PATH),
         progress: sprix
       }
+    },
+    answerBanks: {
+      javascript_ar: fs.existsSync(path.join(DATA_DIR, 'answers', 'javascript_ar.json')),
+      javascript_en: fs.existsSync(path.join(DATA_DIR, 'answers', 'javascript_en.json')),
+      python_short_ar: fs.existsSync(path.join(DATA_DIR, 'answers', 'python_short_ar.json'))
     },
     localData: {
       cachedQuestions: stats.apiQuestions,
@@ -485,12 +490,13 @@ function runChild(job, service, args, label) {
 }
 
 function taskArgs(target, options) {
-  const args = target === 'javascript'
-    ? ['solve', '--course', 'javascript_ar']
+  const args = target === 'javascript' || target === 'javascript_en'
+    ? ['solve', '--course', target === 'javascript_en' ? 'javascript_en' : 'javascript_ar']
     : target === 'python'
       ? ['python', 'solve']
       : ['solve'];
 
+  if (options.targetChapter && target !== 'sprix') args.push(options.targetChapter);
   if (options.dryRun) args.push('--dry-run');
   else if (target === 'sprix') args.push('--yes');
 
@@ -508,7 +514,7 @@ function startSolve({ targets, options }) {
   const job = createJob(dryRun ? 'dry-run' : 'solve', { cancellable: true, details });
 
   startJob(job, async () => {
-    const qureoTargets = targets.filter(target => target === 'javascript' || target === 'python');
+    const qureoTargets = targets.filter(target => target === 'javascript' || target === 'javascript_en' || target === 'python');
     const sprixTarget = targets.includes('sprix') ? 'sprix' : null;
 
     const workers = [];
@@ -516,7 +522,12 @@ function startSolve({ targets, options }) {
       workers.push(runChild(job, 'sprix', taskArgs('sprix', options), 'SPRIX'));
     }
     for (const target of qureoTargets) {
-      const code = await runChild(job, 'qureo', taskArgs(target, options), target === 'javascript' ? 'QUREO JavaScript' : 'QUREO Python');
+      const label = target === 'javascript'
+        ? 'QUREO JavaScript (Arabic)'
+        : target === 'javascript_en'
+          ? 'QUREO JavaScript (English)'
+          : 'QUREO Python';
+      const code = await runChild(job, 'qureo', taskArgs(target, options), label);
       if (code !== 0 && !job.stopRequested) {
         appendLog(job, 'A QUREO worker failed. The next selected QUREO course will still be attempted.', 'warning');
       }
@@ -746,6 +757,29 @@ async function handleRequest(request, response, html) {
           throw error;
         }
 
+        const targetChapter = String(body.targetChapter || '').trim();
+        if (targetChapter && !/^\d+(?:\s*-\s*\d+)?$/u.test(targetChapter)) {
+          const error = new Error('Chapter target must be a positive chapter number or range, for example 10 or 3-10.');
+          error.statusCode = 400;
+          throw error;
+        }
+        const rangeParts = targetChapter.split('-').map(value => Number(value.trim()));
+        if (rangeParts.length === 2 && rangeParts[0] > rangeParts[1]) {
+          const error = new Error('Chapter range must be in ascending order.');
+          error.statusCode = 400;
+          throw error;
+        }
+        if (targetChapter && !targets.some(target => target !== 'sprix')) {
+          const error = new Error('A chapter target can only be used with a QUREO course.');
+          error.statusCode = 400;
+          throw error;
+        }
+        if (targetChapter.includes('-') && body.single) {
+          const error = new Error('Choose either a chapter range or first unfinished chapter only.');
+          error.statusCode = 400;
+          throw error;
+        }
+
         const maxChapters = body.maxChapters === '' || body.maxChapters === null || body.maxChapters === undefined
           ? null
           : Number(body.maxChapters);
@@ -771,6 +805,7 @@ async function handleRequest(request, response, html) {
         const options = {
           dryRun,
           single: Boolean(body.single),
+          targetChapter: targetChapter || null,
           maxChapters,
           pauseBetweenChapters,
           pauseBetweenQuestions,
