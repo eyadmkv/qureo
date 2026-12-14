@@ -398,7 +398,7 @@ async function solve({ dryRun = false, targetChapter = null } = {}) {
 }
 
 function printSolveHelp() {
-  console.log('Usage: qstudy solve [--dry-run]');
+  console.log('Usage: qstudy solve [<chapterRange> | to <chapter> | till <chapter>] [--dry-run]');
   console.log('');
   console.log('Choose one or more targets with the interactive checklist:');
   console.log('  JavaScript  QUREO Arabic JavaScript course');
