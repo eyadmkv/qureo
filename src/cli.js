@@ -733,7 +733,8 @@ function configureSolveCommand(command, { includeCourse = true } = {}) {
     .option('--no-skip-completed', 'Revisit completed chapters inside an explicit chapter range')
     .option('--no-resume', 'Ignore the previous local checkpoint')
     .option('--retry-uncertain', 'Allow a new attempt after a previous assessment operation was interrupted')
-    .option('--auto-answers', 'Download/cache the public Python guide and infer missing assessment mappings');
+    .option('--auto-answers', 'Download/cache the public Python guide and infer missing assessment mappings')
+    .option('--bootstrap-answers', 'Allow temporary Python assessment submissions to retrieve official model answers');
 }
 
 async function runSolve(courseId, chapterRange, options) {
@@ -775,6 +776,7 @@ async function runSolve(courseId, chapterRange, options) {
       resume: options.resume !== false,
       retryUncertain: Boolean(options.retryUncertain),
       autoAnswers: Boolean(options.autoAnswers),
+      bootstrapAnswers: Boolean(options.bootstrapAnswers),
       onProgress: message => console.log(message)
     });
     console.log(result.summary);
