@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { mergeCommunityAnswers, parseCommunityAnswerArchive, syncCommunityAnswers } from '../src/communityAnswers.js';
+import { mergeCommunityAnswers, parseCommunityAnswerArchive, syncCommunityAnswers, loadCommunityPromptAnswers } from '../src/communityAnswers.js';
 import { getQuestionAnswer } from '../src/solver.js';
 
 test('parses community choice and description answers into solver records', () => {
@@ -232,4 +232,33 @@ test('syncs the bundled community answer bank without requiring network access',
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });
   }
+});
+
+
+test('indexes safe JavaScript answers by exact prompt and preserves source metadata', () => {
+  const promptAnswers = loadCommunityPromptAnswers();
+  assert.ok(Object.keys(promptAnswers).length >= 80);
+  assert.ok(Object.values(promptAnswers).every(answer => answer.source === 'ahmedramey1985-collab/Qureo-Solver'));
+
+  const codePrompt = 'أدخل نفس البرنامج كما في الأسفل.\nconsole.log("Hello");';
+  assert.deepEqual(getQuestionAnswer({
+    question: { id: 999001, type: 'description', content: codePrompt }
+  }, { __promptAnswers: promptAnswers }), {
+    type: 'description',
+    answer_code: 'console.log("Hello");'
+  });
+
+  const choicePrompt = 'اختر البرنامج الصحيح لعرض "Hello" في وحدة التحكم.';
+  assert.deepEqual(getQuestionAnswer({
+    question: { id: 999002, type: 'choice', content: choicePrompt },
+    choices: [{ id: 99900201, text: 'console.log("Hello");' }, { id: 99900202, text: 'console.log("Hi");' }]
+  }, { __promptAnswers: promptAnswers }), {
+    type: 'choice',
+    choice_id: 99900201
+  });
+
+  assert.equal(getQuestionAnswer({
+    question: { id: 999003, type: 'choice', content: choicePrompt + ' سؤال مختلف' },
+    choices: [{ id: 99900301, text: 'console.log("Hello");' }]
+  }, { __promptAnswers: promptAnswers }), null);
 });
