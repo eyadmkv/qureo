@@ -261,4 +261,19 @@ test('indexes safe JavaScript answers by exact prompt and preserves source metad
     question: { id: 999003, type: 'choice', content: choicePrompt + ' سؤال مختلف' },
     choices: [{ id: 99900301, text: 'console.log("Hello");' }]
   }, { __promptAnswers: promptAnswers }), null);
+
+  assert.equal(getQuestionAnswer({
+    question: { id: 999004, type: 'choice', content: choicePrompt },
+    choices: [{ id: 99900401, text: 'console.log("Hello");' }, { id: 99900402, text: 'console.log("Hello");' }]
+  }, { __promptAnswers: promptAnswers }), null);
+
+  assert.deepEqual(getQuestionAnswer({
+    question: { id: 999005, type: 'description', content: codePrompt }
+  }, {
+    __promptAnswers: promptAnswers,
+    999005: { type: 'description', answer_code: 'print("course-specific")' }
+  }), {
+    type: 'description',
+    answer_code: 'print("course-specific")'
+  });
 });
