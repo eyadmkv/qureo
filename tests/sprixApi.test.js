@@ -261,3 +261,24 @@ test('rejects cURL requests outside the SPRIX HTTPS origin', () => {
     /Only HTTPS SPRIX/u
   );
 });
+
+
+test('SPRIX cookie refresh honors Max-Age over Expires', async () => {
+  const futureMaxAge = new SprixHttpClient({
+    cookie: 'session=old',
+    fetchImpl: async () => new Response('{}', {
+      headers: { 'set-cookie': 'session=new; Max-Age=3600; Expires=Thu, 01 Jan 1970 00:00:00 GMT' }
+    })
+  });
+  await futureMaxAge.request('/api/v1/subjects');
+  assert.equal(futureMaxAge.cookie, 'session=new');
+
+  const expiredMaxAge = new SprixHttpClient({
+    cookie: 'session=old; keep=yes',
+    fetchImpl: async () => new Response('{}', {
+      headers: { 'set-cookie': 'session=; Expires=Fri, 01 Jan 2038 00:00:00 GMT; Max-Age=-1' }
+    })
+  });
+  await expiredMaxAge.request('/api/v1/subjects');
+  assert.equal(expiredMaxAge.cookie, 'keep=yes');
+});
