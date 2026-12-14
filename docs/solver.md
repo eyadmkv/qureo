@@ -79,6 +79,10 @@ The hidden browser is started once per solve run and reused for later lessons. I
 
 The local checkpoint records the last observed course, chapter, lesson, question and run state. If a request times out after QUREO may have accepted it, the checkpoint alone cannot prove the server-side result. Do not assume a timed-out submission failed or blindly retry it. Reconcile the account state before continuing.
 
+## Community JavaScript prompt answers
+
+The permissioned JavaScript chapter banks from Ahmed Ramey are indexed as a secondary fallback by exact normalized question prompt. Only non-empty `choice`, `code_replace`, and `code_fill` records are eligible. Duplicate prompts with conflicting answers are discarded. Choice answers must match exactly one live option's text and are submitted using that live option ID. Code answers are used only for a live code/description question with an exact prompt match. Source records in other modes remain available under `answers/community/` but are not auto-submitted. Course-specific question-ID answers and recovered QUREO answers take priority.
+
 ## Answer bank
 
 The solver reads course-specific answer files from \`answers/<course_id>.json\`. Keep answer banks local and review them before use. A missing or incorrect answer can cause QUREO to reject a submission.
