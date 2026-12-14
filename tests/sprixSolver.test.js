@@ -1238,7 +1238,7 @@ test('SPRIX dry-run previews the course without confirmation or state-changing r
 
 test('loads the permissioned SPRIX banks from the bundled repository without network access', () => {
   const englishMapSource = readBundledSprixAnswerSource('spx_api_bank_subject3.json');
-  const englishArchiveSource = readBundledSprixAnswerSource('answers_archive_subject3.json');
+  const englishArchiveSource = readBundledSprixAnswerSource('answers_archive_en.json');
   const arabicMapSource = readBundledSprixAnswerSource('spx_api_bank.json');
   const arabicArchiveSource = readBundledSprixAnswerSource('answers_archive.json');
   const ahmedArabicArchiveSource = readBundledSprixAnswerSource('financial_answers_ar.json');
