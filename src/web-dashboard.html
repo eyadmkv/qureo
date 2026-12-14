@@ -983,6 +983,7 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
                 <select class="text-input" id="sprixKeyQuestionId">
                   <option value="">Choose a captured question</option>
                 </select>
+                <span class="field-note" id="sprixKeyPreview">Choose a captured question to inspect its options.</span>
               </label>
               <label class="field">
                 <span class="field-label">Reference answer</span>
@@ -1235,8 +1236,11 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error || 'Could not load SPRIX practice questions.');
       const nextQuestions = Array.isArray(payload.questions) ? payload.questions : [];
-      if (JSON.stringify(nextQuestions) === JSON.stringify(sprixPracticeQuestions)) return;
+      const nextCandidates = Array.isArray(payload.keyCandidates) ? payload.keyCandidates : [];
+      if (JSON.stringify(nextQuestions) === JSON.stringify(sprixPracticeQuestions) &&
+          JSON.stringify(nextCandidates) === JSON.stringify(sprixKeyCandidates)) return;
       sprixPracticeQuestions = nextQuestions;
+      sprixKeyCandidates = nextCandidates;
       renderSprixPractice();
     }
 
@@ -1252,6 +1256,10 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
         (question.hasReferenceKey ? ' · key saved' : '') + '</option>'
       ).join('');
       if (sprixKeyCandidates.some(question => question.id === previousKey)) keySelect.value = previousKey;
+      const keyQuestion = sprixKeyCandidates.find(question => question.id === keySelect.value);
+      byId('sprixKeyPreview').textContent = keyQuestion
+        ? keyQuestion.prompt + '\\n' + keyQuestion.choices.map(choice => choice.label + '. ' + choice.text).join('\\n')
+        : 'Choose a captured question to inspect its options.';
       select.innerHTML = '<option value="">Choose a saved question</option>' + sprixPracticeQuestions.map(question =>
         '<option value="' + escapeHtml(question.id) + '">' +
         escapeHtml(question.lesson_title || 'SPRIX question') + ' · ' + escapeHtml(question.id) + '</option>'
@@ -1540,6 +1548,7 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
       }
     });
     byId('sprixPracticeQuestion').addEventListener('change', renderSprixPractice);
+    byId('sprixKeyQuestionId').addEventListener('change', renderSprixPractice);
     byId('saveSprixKeyButton').addEventListener('click', async () => {
       const questionId = byId('sprixKeyQuestionId').value;
       if (!questionId) {
