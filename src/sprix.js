@@ -149,8 +149,12 @@ export function saveSprixStore(store) {
 
 export function captureSprixLesson({ title, unit = '', rawText, source = 'clipboard', allowShort = false }) {
   const cleanTitle = String(title || '').trim();
+  const cleanUnit = String(unit || '').trim();
   const body = String(rawText || '').trim();
   if (!cleanTitle) throw new Error('Lesson title is required. Use --title "اسم الدرس".');
+  if (cleanTitle.length > 256 || cleanUnit.length > 256) {
+    throw new Error('Lesson title and unit must be 256 characters or fewer.');
+  }
   if (body.length < 40) {
     throw new Error('Captured text is too short. Copy the lesson content, then run the capture command again.');
   }
@@ -164,7 +168,7 @@ export function captureSprixLesson({ title, unit = '', rawText, source = 'clipbo
   if (body.length > 2_000_000) throw new Error('Captured lesson exceeds the 2 MB limit.');
 
   const store = loadSprixStore();
-  const normalizedUnit = normalizeSprixText(unit);
+  const normalizedUnit = normalizeSprixText(cleanUnit);
   const normalizedTitle = normalizeSprixText(cleanTitle);
   const captureId = 'lesson_' + digest(normalizedUnit + '|' + normalizedTitle);
   const questions = parseSprixQuestions(body);
@@ -176,7 +180,7 @@ export function captureSprixLesson({ title, unit = '', rawText, source = 'clipbo
   const capture = {
     id: captureId,
     title: cleanTitle,
-    unit: String(unit || '').trim(),
+    unit: cleanUnit,
     source,
     source_url: SUBJECT_URL,
     captured_at: new Date().toISOString(),
@@ -251,7 +255,80 @@ function inspectClipboard() {
 }
 
 function findQuestion(store, id) {
-  return store.questions.find(question => question.id === id);
+  return store.questions.find(question => String(question.id) === String(id));
+}
+
+export function listSprixKeyCandidates() {
+  const store = loadSprixStore();
+  return store.questions
+    .filter(question => Array.isArray(question.choices) && question.choices.length > 0)
+    .map(question => ({
+      id: String(question.id),
+      lesson_title: question.lesson_title || '',
+      prompt: question.prompt || '',
+      choices: question.choices.map(choice => ({
+        label: String(choice.label || '').toUpperCase(),
+        text: String(choice.text || '')
+      })),
+      hasReferenceKey: Boolean(question.correctOption)
+    }));
+}
+
+export function listSprixPracticeQuestions() {
+  const store = loadSprixStore();
+  return store.questions
+    .filter(question => question.correctOption && Array.isArray(question.choices) &&
+      question.choices.some(choice => String(choice.label).toUpperCase() === String(question.correctOption).toUpperCase()))
+    .map(question => ({
+      id: String(question.id),
+      lesson_title: question.lesson_title || '',
+      unit: question.unit || '',
+      prompt: question.prompt || '',
+      choices: question.choices.map(choice => ({
+        label: String(choice.label || '').toUpperCase(),
+        text: String(choice.text || '')
+      }))
+    }));
+}
+
+export function saveSprixReferenceKey(questionId, option, explanation = '') {
+  const id = String(questionId || '').trim();
+  const note = String(explanation || '').trim();
+  if (!id || id.length > 128 || note.length > 2000) {
+    throw new Error('Enter a valid question ID and an explanation under 2,000 characters.');
+  }
+  const store = loadSprixStore();
+  const question = findQuestion(store, id);
+  if (!question) throw new Error('Question not found: ' + id);
+  const choices = Array.isArray(question.choices) ? question.choices : [];
+  const normalizedOption = String(option || '').trim().toUpperCase();
+  if (!['A', 'B', 'C', 'D'].includes(normalizedOption) ||
+      !choices.some(choice => String(choice.label).toUpperCase() === normalizedOption)) {
+    throw new Error('Choose an option that exists for this question (A-D).');
+  }
+  question.correctOption = normalizedOption;
+  if (note) question.explanation = note;
+  else delete question.explanation;
+  saveSprixStore(store);
+  return { questionId: String(question.id), correctOption: normalizedOption };
+}
+
+export function gradeSprixPracticeAnswer(questionId, option) {
+  const id = String(questionId || '').trim();
+  if (!id || id.length > 128) throw new Error('Enter a valid question ID.');
+  const store = loadSprixStore();
+  const question = findQuestion(store, id);
+  if (!question || !question.correctOption) throw new Error('No local reference key exists for this question.');
+  const selectedOption = String(option || '').trim().toUpperCase();
+  const choices = Array.isArray(question.choices) ? question.choices : [];
+  if (!choices.some(choice => String(choice.label).toUpperCase() === selectedOption)) {
+    throw new Error('Choose one of the available options.');
+  }
+  return {
+    correct: selectedOption === question.correctOption,
+    correctOption: question.correctOption,
+    explanation: typeof question.explanation === 'string' ? question.explanation : ''
+  };
 }
 
 function printQuestion(question, includeKey = true) {

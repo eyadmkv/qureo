@@ -45,6 +45,9 @@ test('overview exposes local summaries without session contents', () => {
   assert.equal(typeof overview.generatedAt, 'string');
   assert.equal(typeof overview.services.qureo.sessionStored, 'boolean');
   assert.equal(typeof overview.services.sprix.sessionStored, 'boolean');
+  assert.equal(typeof overview.answerBanks.javascript_ar.installed, 'boolean');
+  assert.equal(typeof overview.answerBanks.javascript_en.installed, 'boolean');
+  assert.equal(typeof overview.answerBanks.javascript_en.answerCount, 'number');
   assert.ok(Array.isArray(overview.services.qureo.courses));
   assert.ok(Array.isArray(overview.recentActivity));
   assert.equal(typeof overview.localData.cachedQuestions, 'number');
@@ -118,6 +121,121 @@ test('dashboard refuses real solver runs without explicit confirmation', async t
   assert.equal((await jobResponse.json()).job, null);
 });
 
+test('dashboard validates local answer submissions before starting a worker', async t => {
+  const server = await startDashboardServer({ port: 0, open: false });
+  t.after(() => new Promise(resolve => server.close(resolve)));
+
+  const baseUrl = 'http://127.0.0.1:' + server.address().port;
+  const response = await fetch(baseUrl + '/api/answer', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Origin: baseUrl,
+      'Sec-Fetch-Site': 'same-origin'
+    },
+    body: JSON.stringify({ questionKey: '123', answerType: 'unknown', answerText: 'answer' })
+  });
+
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).error, /answer type/i);
+  assert.equal((await (await fetch(baseUrl + '/api/job')).json()).job, null);
+});
+
+test('dashboard exposes SPRIX practice questions without answer keys', async t => {
+  const server = await startDashboardServer({ port: 0, open: false });
+  t.after(() => new Promise(resolve => server.close(resolve)));
+
+  const response = await fetch('http://127.0.0.1:' + server.address().port + '/api/sprix-practice');
+  assert.equal(response.status, 200);
+  const payload = await response.json();
+  assert.ok(Array.isArray(payload.questions));
+  assert.ok(Array.isArray(payload.keyCandidates));
+  for (const question of [...payload.questions, ...payload.keyCandidates]) {
+    assert.equal(Object.hasOwn(question, 'correctOption'), false);
+  }
+});
+
+test('dashboard rejects incomplete SPRIX lesson captures before writing local data', async t => {
+  const server = await startDashboardServer({ port: 0, open: false });
+  t.after(() => new Promise(resolve => server.close(resolve)));
+
+  const baseUrl = 'http://127.0.0.1:' + server.address().port;
+  const response = await fetch(baseUrl + '/api/sprix-capture', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Origin: baseUrl,
+      'Sec-Fetch-Site': 'same-origin'
+    },
+    body: JSON.stringify({ title: 'Lesson', unit: 'Unit', rawText: 'too short' })
+  });
+
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).error, /too short|500 characters/i);
+});
+
+test('dashboard rejects SPRIX practice mutations for unknown local questions', async t => {
+  const server = await startDashboardServer({ port: 0, open: false });
+  t.after(() => new Promise(resolve => server.close(resolve)));
+
+  const baseUrl = 'http://127.0.0.1:' + server.address().port;
+  for (const [pathname, body] of [
+    ['/api/sprix-practice', { questionId: 'missing', option: 'A' }],
+    ['/api/sprix-key', { questionId: 'missing', option: 'A' }]
+  ]) {
+    const response = await fetch(baseUrl + pathname, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: baseUrl,
+        'Sec-Fetch-Site': 'same-origin'
+      },
+      body: JSON.stringify(body)
+    });
+    assert.equal(response.status, 400);
+  }
+});
+
+test('dashboard rejects unknown tool actions without starting a worker', async t => {
+  const server = await startDashboardServer({ port: 0, open: false });
+  t.after(() => new Promise(resolve => server.close(resolve)));
+
+  const baseUrl = 'http://127.0.0.1:' + server.address().port;
+  const response = await fetch(baseUrl + '/api/tool', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Origin: baseUrl,
+      'Sec-Fetch-Site': 'same-origin'
+    },
+    body: JSON.stringify({ action: 'run-arbitrary-command', argument: 'whoami' })
+  });
+
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).error, /supported tool action/i);
+  assert.equal((await (await fetch(baseUrl + '/api/job')).json()).job, null);
+});
+
+test('dashboard rejects invalid chapter targets before starting a worker', async t => {
+  const server = await startDashboardServer({ port: 0, open: false });
+  t.after(() => new Promise(resolve => server.close(resolve)));
+
+  const baseUrl = 'http://127.0.0.1:' + server.address().port;
+  const response = await fetch(baseUrl + '/api/solve', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Origin: baseUrl,
+      'Sec-Fetch-Site': 'same-origin'
+    },
+    body: JSON.stringify({ targets: ['javascript_en'], dryRun: true, targetChapter: '10;bad' })
+  });
+
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).error, /chapter target/i);
+  assert.equal((await (await fetch(baseUrl + '/api/job')).json()).job, null);
+});
+
 test('dashboard rejects unknown mutation routes', async t => {
   const server = await startDashboardServer({ port: 0, open: false });
   t.after(() => new Promise(resolve => server.close(resolve)));
@@ -148,7 +266,7 @@ test('dashboard layout keeps navigation, responsive controls, and accessible sta
   assert.equal(new Set(ids).size, ids.length, 'dashboard element IDs should be unique');
 
   const navTargets = [...html.matchAll(/href="#([^"]+)"[^>]*data-nav-link/gu)].map(match => match[1]);
-  assert.equal(navTargets.length, 5);
+  assert.equal(navTargets.length, 6);
   for (const target of navTargets) {
     assert.ok(ids.includes(target), 'navigation target should exist: ' + target);
   }
@@ -172,6 +290,19 @@ test('dashboard avoids redundant KPI cards and generic solver filler', () => {
   assert.doesNotMatch(html, /Existing checkpoints remain|Execution behavior|Before you start/);
   assert.match(html, /QUREO chapter completion, SPRIX curriculum/);
   assert.match(html, /QUREO courses run one after another/);
+  assert.match(html, /id="saveAnswerButton"/);
+  assert.match(html, /id="sprixCaptureText"/);
+  assert.match(html, /id="captureSprixLessonButton"/);
+  assert.match(html, /id="sprixPracticeQuestion"/);
+  assert.match(html, /id="saveSprixKeyButton"/);
+  assert.match(html, /id="checkSprixPracticeButton"/);
+  assert.match(html, /Answer saved locally/);
+  assert.match(html, /id="answerQuestionKey"/);
+  assert.match(html, /id="toolAction"/);
+  assert.match(html, /id="runToolButton"/);
+  assert.match(html, /id="targetJavascriptEnglish"/);
+  assert.match(html, /id="targetChapter"/);
+  assert.match(html, /QUREO English is selectable/);
   assert.match(html, /<fieldset class="target-group">/);
   assert.match(html, /<details class="advanced-options">/);
   assert.match(html, /<summary>Advanced options<\/summary>/);

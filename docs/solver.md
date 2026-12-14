@@ -101,3 +101,8 @@ QUREO and SPRIX retry transient failures on GET requests only. The clients honor
 ## Local database recovery
 
 QStudy creates a SQLite backup after database initialization and schema setup. If the main database fails SQLite's integrity check on the next launch, the damaged file and its sidecars are preserved with a timestamp and the last valid backup is restored. If no valid backup exists, the damaged file is preserved and a fresh database is initialized. Run `qureo database --check` to inspect SQLite integrity and foreign-key violations.
+
+
+### Python Run code exercises
+
+Known run-only Python `try` exercises are handled through QUREO's own Run code control in a hidden Chrome or Edge browser. The solver opens the exact lesson and exercise, leaves its starter code unchanged, clicks Run code, and checks the resulting execution state before continuing. If the exercise is already recorded as executed, it skips the browser action. If Chrome or Edge is unavailable or QUREO does not confirm the action, the lesson stops at that exercise and leaves later exercises untouched.

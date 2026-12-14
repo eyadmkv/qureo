@@ -54,6 +54,21 @@ export async function resolveChapterContext(client, courses, chapterId) {
   return null;
 }
 
+export async function fetchChapterQuestions(client, courses, chapterId) {
+  const context = await resolveChapterContext(client, courses, chapterId);
+  if (!context) {
+    throw new Error(
+      `Could not find chapter ${chapterId} in the available QUREO courses. ` +
+      'Run qureo sync to refresh the course index, then retry.'
+    );
+  }
+
+  await client.json(`/students/sections/${encodeURIComponent(context.sectionId)}/chapters`);
+  await client.json(`/chapters/${encodeURIComponent(chapterId)}`);
+  const questions = await client.json(`/chapters/${encodeURIComponent(chapterId)}/test`);
+  return { context, questions };
+}
+
 export async function resolveAccountChapterContext(client, user, cachedCourses, chapterId) {
   const courses = new Map();
   for (const course of user?.available_courses || []) {

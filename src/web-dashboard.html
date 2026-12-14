@@ -79,7 +79,7 @@ a { color: inherit; text-decoration: none; }
   transition: transform .15s ease;
 }
 .skip-link:focus { transform: translateY(0); }
-button:focus-visible, a:focus-visible, input:focus-visible {
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
   outline: 2px solid hsl(var(--brand));
   outline-offset: 3px;
 }
@@ -288,6 +288,12 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
 .section-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 15px; }
 .section-heading h2 { margin: 0; font-size: 18px; font-weight: 730; letter-spacing: -.035em; }
 .section-heading p { margin: 4px 0 0; color: hsl(var(--ink-muted)); font-size: 11px; }
+.tool-secondary-panel { margin-top: 12px; }
+.practice-question { margin-top: 16px; padding-top: 14px; border-top: 1px solid hsl(var(--line)); }
+.practice-choices { display: grid; gap: 8px; margin-top: 10px; }
+.practice-feedback.correct { color: hsl(var(--success)); }
+.practice-feedback.incorrect { color: hsl(var(--danger)); }
+
 .panel {
   min-width: 0;
   padding: 19px;
@@ -588,6 +594,10 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
           <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5M4 19h17"/><path d="m7 15 4-4 3 2 6-7"/></svg>
           <span>Progress</span>
         </a>
+        <a class="nav-link" href="#tools" data-nav-link>
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h4M7 13h10M7 17h6"/></svg>
+          <span>Tools</span>
+        </a>
         <a class="nav-link" href="#history" data-nav-link>
           <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16M4 10h16M4 15h10M4 20h7"/><circle cx="19" cy="18" r="3"/></svg>
           <span>Activity</span>
@@ -761,7 +771,11 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
                 <div class="option-grid">
                   <label class="check-option">
                     <input type="checkbox" id="targetJavascript" checked>
-                    <span><strong>JavaScript</strong>QUREO course</span>
+                    <span><strong>JavaScript (Arabic)</strong>QUREO course</span>
+                  </label>
+                  <label class="check-option">
+                    <input type="checkbox" id="targetJavascriptEnglish">
+                    <span><strong>JavaScript (English)</strong>QUREO course</span>
                   </label>
                   <label class="check-option">
                     <input type="checkbox" id="targetPython">
@@ -776,11 +790,18 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
               <div class="run-warning" id="sprixWarning" hidden>SPRIX’s course-wide workflow may start and submit tests for grading. Review the preview output and selected course scope before starting a real run.</div>
               <div class="solver-flags">
                 <label class="solver-flag"><input type="checkbox" id="singleChapter"> First unfinished chapter only</label>
+                <label class="field">
+                  <span class="field-label">Solve to / till chapter</span>
+                  <input class="text-input" id="targetChapter" type="text" inputmode="numeric" maxlength="12" placeholder="10 or 3-10" aria-describedby="targetChapterHelp">
+                  <span class="field-note" id="targetChapterHelp">Starts at the first unfinished chapter and stops at this chapter. Use a range to set both ends.</span>
+                </label>
+                <p class="field-note" id="englishBankStatus" role="status">Checking the QUREO English answer bank…</p>
               </div>
               <details class="advanced-options">
                 <summary>Advanced options</summary>
                 <div class="advanced-options-body">
                   <label class="solver-flag"><input type="checkbox" id="pythonAutoAnswers"> Python guide matching</label>
+                  <p class="field-note">Known Python "Try" exercises that require execution are run through QUREO's own Run code button. The starter code stays unchanged. Chrome or Edge is required for those exercises.</p>
                   <div class="solver-fields">
                     <label class="field">
                       <span class="field-label">Maximum chapters per course</span>
@@ -808,6 +829,193 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
 
             
           </div>
+        </section>
+
+        <section class="section-block" id="tools" data-nav-section data-section-name="Tools" aria-labelledby="toolsTitle">
+          <div class="section-heading">
+            <div>
+              <h2 id="toolsTitle">Tools</h2>
+              <p>Run the existing QUREO and SPRIX inspection, search, export, and answer-bank utilities.</p>
+            </div>
+          </div>
+          <article class="panel">
+            <div class="panel-head">
+              <h3 class="panel-title">Run a tool</h3>
+              <span class="panel-note">Local command worker</span>
+            </div>
+            <div class="solver-fields">
+              <label class="field">
+                <span class="field-label">Action</span>
+                <select class="text-input" id="toolAction">
+                  <optgroup label="QUREO">
+                    <option value="qureo-verify-preview">Verification preview</option>
+                    <option value="qureo-courses">List courses</option>
+                    <option value="qureo-me">Account profile</option>
+                    <option value="qureo-check">Session check</option>
+                    <option value="qureo-public-guide-sync">Sync public answer guides</option>
+                    <option value="qureo-python-guide-sync">Sync Python answer guide</option>
+                    <option value="qureo-python-guide-search">Search Python answer guide</option>
+                    <option value="qureo-result">Inspect chapter result</option>
+                    <option value="qureo-history">Command history</option>
+                    <option value="qureo-answer-list">Saved local answers</option>
+                    <option value="qureo-status">Local status</option>
+                    <option value="qureo-doctor">Setup diagnostics</option>
+                    <option value="qureo-config-show">Show configuration</option>
+                    <option value="qureo-exercises">Saved exercises</option>
+                    <option value="qureo-export">Export course data</option>
+                    <option value="qureo-progress">Progress</option>
+                    <option value="qureo-stats">Statistics</option>
+                    <option value="qureo-database-check">Database integrity check</option>
+                    <option value="qureo-community-sync">Sync community answer archive</option>
+                    <option value="qureo-search">Search local questions and answers</option>
+                    <option value="qureo-chapter">Inspect chapter</option>
+                    <option value="qureo-lessons">List chapter lessons</option>
+                    <option value="qureo-questions">Fetch chapter questions</option>
+                  </optgroup>
+                  <optgroup label="SPRIX">
+                    <option value="sprix-curriculum">Curriculum</option>
+                    <option value="sprix-sync">Sync curriculum</option>
+                    <option value="sprix-catalog">Course catalog</option>
+                    <option value="sprix-status">Local study status</option>
+                    <option value="sprix-session-status">Session status</option>
+                    <option value="sprix-clipboard">Inspect clipboard</option>
+                    <option value="sprix-lessons">Captured lessons</option>
+                    <option value="sprix-lesson">Inspect captured lesson</option>
+                    <option value="sprix-questions">Captured questions</option>
+                    <option value="sprix-question">Inspect captured question</option>
+                    <option value="sprix-export">Export local study data</option>
+                    <option value="sprix-chapter">Inspect live chapter</option>
+                    <option value="sprix-review-items">Inspect review items</option>
+                    <option value="sprix-progress">Progress</option>
+                    <option value="sprix-bank-status">Answer-bank status</option>
+                    <option value="sprix-bank-import-english">Import English answer bank</option>
+                    <option value="sprix-bank-import-arabic">Import Arabic answer bank</option>
+                    <option value="sprix-bank-harvest">Harvest questions</option>
+                    <option value="sprix-bank-build">Build local answer bank</option>
+                    <option value="sprix-search">Search local SPRIX data</option>
+                  </optgroup>
+                </select>
+              </label>
+              <label class="field">
+                <span class="field-label">Search term or ID</span>
+                <input class="text-input" id="toolArgument" type="text" maxlength="256" placeholder="Enter a search term or ID when the selected action requires one">
+              </label>
+            </div>
+            <p class="field-note">These actions use an explicit command allowlist and argument arrays. They do not submit assessment answers or change course progress. Imports and exports write local study files.</p>
+            <div class="button-row">
+              <button class="button primary" id="runToolButton" type="button" data-disable-during-job>Run tool</button>
+            </div>
+          </article>
+          <article class="panel tool-secondary-panel">
+            <div class="panel-head">
+              <h3 class="panel-title">Save a QUREO answer</h3>
+              <span class="panel-note">Stored locally</span>
+            </div>
+            <div class="solver-fields">
+              <label class="field">
+                <span class="field-label">Question ID</span>
+                <input class="text-input" id="answerQuestionKey" type="text" maxlength="128" placeholder="Optional if you enter the prompt">
+              </label>
+              <label class="field">
+                <span class="field-label">Answer type</span>
+                <select class="text-input" id="answerType">
+                  <option value="code">Code</option>
+                  <option value="text">Text</option>
+                  <option value="choice">Choice</option>
+                </select>
+              </label>
+              <label class="field">
+                <span class="field-label">Question prompt</span>
+                <textarea class="text-input" id="answerQuestion" rows="2" maxlength="2000" placeholder="Optional when a question ID is known"></textarea>
+              </label>
+              <label class="field">
+                <span class="field-label">Answer</span>
+                <textarea class="text-input" id="answerText" rows="4" maxlength="6000" required placeholder="Enter a verified answer"></textarea>
+              </label>
+              <label class="field">
+                <span class="field-label">Explanation</span>
+                <textarea class="text-input" id="answerExplanation" rows="2" maxlength="2000" placeholder="Optional"></textarea>
+              </label>
+              <label class="field">
+                <span class="field-label">Source URL</span>
+                <input class="text-input" id="answerSource" type="url" maxlength="1024" placeholder="Optional HTTP or HTTPS URL">
+              </label>
+            </div>
+            <p class="field-note">Answers are saved to this device's local QUREO database. Verify the answer and question ID before saving.</p>
+            <div class="button-row">
+              <button class="button primary" id="saveAnswerButton" type="button" data-disable-during-job>Save answer</button>
+            </div>
+          </article>
+          <article class="panel tool-secondary-panel">
+            <div class="panel-head">
+              <h3 class="panel-title">Capture a SPRIX lesson</h3>
+              <span class="panel-note">Saved on this device</span>
+            </div>
+            <div class="solver-fields">
+              <label class="field">
+                <span class="field-label">Lesson title</span>
+                <input class="text-input" id="sprixCaptureTitle" type="text" maxlength="256" placeholder="Lesson title">
+              </label>
+              <label class="field">
+                <span class="field-label">Unit</span>
+                <input class="text-input" id="sprixCaptureUnit" type="text" maxlength="256" placeholder="Unit name">
+              </label>
+              <label class="field">
+                <span class="field-label">Lesson text</span>
+                <textarea class="text-input" id="sprixCaptureText" rows="7" maxlength="200000" placeholder="Paste the complete lesson text, including question prompts and choices"></textarea>
+              </label>
+            </div>
+            <p class="field-note">Capture requires at least 500 characters to reduce partial-page imports. Parsed questions become available for local reference keys and offline practice.</p>
+            <div class="button-row">
+              <button class="button primary" id="captureSprixLessonButton" type="button" data-disable-during-job>Save lesson</button>
+            </div>
+            <p class="field-note" id="sprixCaptureFeedback" role="status" aria-live="polite"></p>
+          </article>
+          <article class="panel tool-secondary-panel">
+            <div class="panel-head">
+              <h3 class="panel-title">SPRIX offline practice</h3>
+              <span class="panel-note">Local reference keys only</span>
+            </div>
+            <div class="solver-fields">
+              <label class="field">
+                <span class="field-label">Question to practice</span>
+                <select class="text-input" id="sprixPracticeQuestion">
+                  <option value="">Loading saved questions…</option>
+                </select>
+              </label>
+              <label class="field">
+                <span class="field-label">Question ID for a new key</span>
+                <select class="text-input" id="sprixKeyQuestionId">
+                  <option value="">Choose a captured question</option>
+                </select>
+                <span class="field-note" id="sprixKeyPreview">Choose a captured question to inspect its options.</span>
+              </label>
+              <label class="field">
+                <span class="field-label">Reference answer</span>
+                <select class="text-input" id="sprixKeyOption">
+                  <option value="A">A</option>
+                  <option value="B">B</option>
+                  <option value="C">C</option>
+                  <option value="D">D</option>
+                </select>
+              </label>
+              <label class="field">
+                <span class="field-label">Explanation</span>
+                <textarea class="text-input" id="sprixKeyExplanation" rows="2" maxlength="2000" placeholder="Optional"></textarea>
+              </label>
+            </div>
+            <div class="button-row">
+              <button class="button secondary" id="saveSprixKeyButton" type="button" data-disable-during-job>Save local reference key</button>
+            </div>
+            <div class="practice-question">
+              <p class="field-note" id="sprixPracticePrompt">Save a local reference key to unlock offline practice.</p>
+              <div class="practice-choices" id="sprixPracticeChoices" role="radiogroup" aria-label="Practice answer choices"></div>
+              <div class="button-row">
+                <button class="button primary" id="checkSprixPracticeButton" type="button" disabled>Check answer</button>
+              </div>
+              <p class="field-note" id="sprixPracticeFeedback" role="status" aria-live="polite"></p>
+            </div>
+          </article>
         </section>
 
         <section class="section-block" id="operations" aria-labelledby="operationsTitle">
@@ -1013,6 +1221,12 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
         : 'No saved curriculum snapshot';
 
       renderCourses(qureo.courses);
+      const englishBank = data.answerBanks?.javascript_en;
+      byId('englishBankStatus').textContent = !englishBank?.installed
+        ? 'QUREO English is selectable. Its local answer bank is missing, so solving will stop safely until answers/javascript_en.json is added.'
+        : englishBank.answerCount
+          ? 'QUREO English answer bank: ' + number(englishBank.answerCount) + ' saved answer(s). Missing or ambiguous questions still stop safely.'
+          : 'QUREO English answer-bank template is installed but empty. Add verified English question IDs and answers before solving.';
       renderUnits(progress);
       renderLocalData(data.localData);
       renderCheckpoint(data.checkpoint);
@@ -1020,11 +1234,65 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
       byId('updatedAt').textContent = 'Updated ' + dateTime(data.generatedAt);
       byId('errorBanner').classList.remove('visible');
     }
+    let sprixPracticeQuestions = [];
+    let sprixKeyCandidates = [];
+    async function loadSprixPractice() {
+      const response = await fetch('/api/sprix-practice', { cache: 'no-store' });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || 'Could not load SPRIX practice questions.');
+      const nextQuestions = Array.isArray(payload.questions) ? payload.questions : [];
+      const nextCandidates = Array.isArray(payload.keyCandidates) ? payload.keyCandidates : [];
+      if (JSON.stringify(nextQuestions) === JSON.stringify(sprixPracticeQuestions) &&
+          JSON.stringify(nextCandidates) === JSON.stringify(sprixKeyCandidates)) return;
+      sprixPracticeQuestions = nextQuestions;
+      sprixKeyCandidates = nextCandidates;
+      renderSprixPractice();
+    }
+
+    function renderSprixPractice() {
+      const select = byId('sprixPracticeQuestion');
+      const previous = select.value;
+      const keySelect = byId('sprixKeyQuestionId');
+      const previousKey = keySelect.value;
+      keySelect.innerHTML = '<option value="">Choose a captured question</option>' + sprixKeyCandidates.map(question =>
+        '<option value="' + escapeHtml(question.id) + '">' +
+        escapeHtml(question.lesson_title || 'SPRIX question') + ' · ' +
+        escapeHtml(question.prompt.slice(0, 72)) + ' · ' + escapeHtml(question.id) +
+        (question.hasReferenceKey ? ' · key saved' : '') + '</option>'
+      ).join('');
+      if (sprixKeyCandidates.some(question => question.id === previousKey)) keySelect.value = previousKey;
+      const keyQuestion = sprixKeyCandidates.find(question => question.id === keySelect.value);
+      byId('sprixKeyPreview').textContent = keyQuestion
+        ? keyQuestion.prompt + '\n' + keyQuestion.choices.map(choice => choice.label + '. ' + choice.text).join('\n')
+        : 'Choose a captured question to inspect its options.';
+      select.innerHTML = '<option value="">Choose a saved question</option>' + sprixPracticeQuestions.map(question =>
+        '<option value="' + escapeHtml(question.id) + '">' +
+        escapeHtml(question.lesson_title || 'SPRIX question') + ' · ' + escapeHtml(question.id) + '</option>'
+      ).join('');
+      if (sprixPracticeQuestions.some(question => question.id === previous)) select.value = previous;
+      const question = sprixPracticeQuestions.find(item => item.id === select.value);
+      byId('sprixPracticePrompt').textContent = question
+        ? question.prompt
+        : sprixPracticeQuestions.length
+          ? 'Choose a question to begin.'
+          : 'No local reference keys yet. Save a key above to unlock offline practice.';
+      byId('sprixPracticeChoices').innerHTML = question ? question.choices.map(choice =>
+        '<label class="check-option"><input type="radio" name="sprixPracticeOption" value="' +
+        escapeHtml(choice.label) + '"><span><strong>' + escapeHtml(choice.label) + '</strong>' +
+        escapeHtml(choice.text) + '</span></label>'
+      ).join('') : '';
+      byId('checkSprixPracticeButton').disabled = !question;
+      byId('sprixPracticeFeedback').textContent = '';
+    }
+
     async function loadData() {
       try {
         const response = await fetch('/api/overview', { cache: 'no-store' });
         if (!response.ok) throw new Error('Local server returned HTTP ' + response.status);
         render(await response.json());
+        await loadSprixPractice().catch(error => {
+          byId('sprixPracticeFeedback').textContent = error.message;
+        });
       } catch (error) {
         byId('errorBanner').textContent = error.message + '. Keep the QStudy terminal open and refresh this page.';
         byId('errorBanner').classList.add('visible');
@@ -1040,6 +1308,7 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
     }
     byId('refreshButton').addEventListener('click', loadData);
     let currentJobId = null;
+    let lastClearedAnswerJobId = null;
     let jobPollInFlight = false;
 
     async function postAction(path, payload = {}) {
@@ -1073,6 +1342,11 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
     }
 
     function renderJob(job) {
+      if (job?.kind === 'answer-save' && job.status === 'completed' && lastClearedAnswerJobId !== job.id) {
+        byId('answerText').value = '';
+        byId('answerExplanation').value = '';
+        lastClearedAnswerJobId = job.id;
+      }
       const status = job?.status || 'idle';
       const statusElement = byId('jobStatus');
       statusElement.textContent = status;
@@ -1180,12 +1454,23 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
     function solveOptions() {
       const targets = [
         ['javascript', 'targetJavascript'],
+        ['javascript_en', 'targetJavascriptEnglish'],
         ['python', 'targetPython'],
         ['sprix', 'targetSprix']
       ].filter(([, id]) => byId(id).checked).map(([target]) => target);
+      const targetChapter = byId('targetChapter').value.trim();
       const maxChapters = byId('maxChapters').value.trim();
       const pauseBetweenChapters = Number(byId('pauseChapters').value || 0);
       const pauseBetweenQuestions = Number(byId('pauseQuestions').value || 0);
+      if (targetChapter && !/^\d+(?:\s*-\s*\d+)?$/u.test(targetChapter)) {
+        throw new Error('Enter a chapter number or range, for example 10 or 3-10.');
+      }
+      if (targetChapter && byId('singleChapter').checked) {
+        throw new Error('Choose either a chapter target or first unfinished chapter only.');
+      }
+      if (targetChapter && !targets.some(target => target !== 'sprix')) {
+        throw new Error('Select a QUREO course to use a chapter target.');
+      }
       if (maxChapters && (!Number.isInteger(Number(maxChapters)) || Number(maxChapters) < 1 || Number(maxChapters) > 500)) {
         throw new Error('Maximum chapters must be from 1 to 500.');
       }
@@ -1195,6 +1480,7 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
       }
       return {
         targets,
+        targetChapter: targetChapter || null,
         maxChapters: maxChapters ? Number(maxChapters) : null,
         pauseBetweenChapters,
         pauseBetweenQuestions,
@@ -1216,7 +1502,11 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
         return;
       }
       if (!dryRun) {
-        const names = options.targets.map(target => target === 'javascript' ? 'QUREO JavaScript' : target === 'python' ? 'QUREO Python' : 'SPRIX');
+        const names = options.targets.map(target =>
+          target === 'javascript' ? 'QUREO JavaScript (Arabic)' :
+          target === 'javascript_en' ? 'QUREO JavaScript (English)' :
+          target === 'python' ? 'QUREO Python' : 'SPRIX'
+        );
         const sprixWarning = options.targets.includes('sprix')
           ? '\n\nSPRIX may start and submit course tests for grading as part of its course-wide workflow.'
           : '';
@@ -1234,6 +1524,130 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
       }, dryRun ? 'Dry run started.' : 'Solver started.');
     }
 
+    byId('captureSprixLessonButton').addEventListener('click', async () => {
+      const payload = {
+        title: byId('sprixCaptureTitle').value.trim(),
+        unit: byId('sprixCaptureUnit').value.trim(),
+        rawText: byId('sprixCaptureText').value
+      };
+      if (!payload.title || payload.rawText.trim().length < 500) {
+        toast('Enter a lesson title and at least 500 characters of lesson text.');
+        return;
+      }
+      try {
+        const response = await fetch('/api/sprix-capture', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || 'Could not save the SPRIX lesson.');
+        byId('sprixCaptureText').value = '';
+        byId('sprixCaptureFeedback').textContent =
+          'Saved ' + result.capture.title + ' with ' + result.capture.questionCount + ' question(s).';
+        toast('SPRIX lesson saved locally.');
+        await loadSprixPractice();
+      } catch (error) {
+        toast(error.message);
+        byId('sprixCaptureFeedback').textContent = error.message;
+      }
+    });
+    byId('sprixPracticeQuestion').addEventListener('change', renderSprixPractice);
+    byId('sprixKeyQuestionId').addEventListener('change', renderSprixPractice);
+    byId('saveSprixKeyButton').addEventListener('click', async () => {
+      const questionId = byId('sprixKeyQuestionId').value;
+      if (!questionId) {
+        toast('Enter a captured SPRIX question ID.');
+        return;
+      }
+      try {
+        const response = await fetch('/api/sprix-key', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            questionId,
+            option: byId('sprixKeyOption').value,
+            explanation: byId('sprixKeyExplanation').value
+          })
+        });
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload.error || 'Could not save the reference key.');
+        toast('SPRIX reference key saved locally.');
+        byId('sprixKeyQuestionId').value = '';
+        byId('sprixKeyExplanation').value = '';
+        await loadSprixPractice();
+      } catch (error) {
+        toast(error.message);
+      }
+    });
+    byId('checkSprixPracticeButton').addEventListener('click', async () => {
+      const questionId = byId('sprixPracticeQuestion').value;
+      const selected = document.querySelector('input[name="sprixPracticeOption"]:checked');
+      if (!questionId || !selected) {
+        toast('Choose an answer first.');
+        return;
+      }
+      try {
+        const response = await fetch('/api/sprix-practice', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ questionId, option: selected.value })
+        });
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload.error || 'Could not check this answer.');
+        const feedback = payload.correct
+          ? 'Correct.'
+          : 'Not correct. Reference answer: ' + payload.correctOption + '.';
+        byId('sprixPracticeFeedback').textContent = feedback + (payload.explanation ? ' ' + payload.explanation : '');
+        byId('sprixPracticeFeedback').className = 'field-note practice-feedback ' + (payload.correct ? 'correct' : 'incorrect');
+      } catch (error) {
+        toast(error.message);
+      }
+    });
+    byId('saveAnswerButton').addEventListener('click', async () => {
+      const payload = {
+        questionKey: byId('answerQuestionKey').value.trim(),
+        question: byId('answerQuestion').value.trim(),
+        answerType: byId('answerType').value,
+        answerText: byId('answerText').value,
+        explanation: byId('answerExplanation').value,
+        source: byId('answerSource').value.trim()
+      };
+      if (!payload.questionKey && !payload.question) {
+        toast('Enter a question ID or the question prompt.');
+        return;
+      }
+      if (!payload.answerText.trim()) {
+        toast('Enter the verified answer.');
+        return;
+      }
+      try {
+        await postAction('/api/answer', payload);
+        toast('Answer saved locally.');
+        await loadData();
+        await pollJob();
+
+      } catch (error) {
+        toast(error.message);
+      }
+    });
+    byId('runToolButton').addEventListener('click', async () => {
+      const action = byId('toolAction').value;
+      const argument = byId('toolArgument').value.trim();
+      const requiresArgument = [
+        'qureo-python-guide-search', 'qureo-result', 'qureo-search', 'qureo-chapter', 'qureo-lessons', 'qureo-questions',
+        'sprix-lesson', 'sprix-question', 'sprix-chapter', 'sprix-review-items', 'sprix-search'
+      ].includes(action);
+      if (requiresArgument && !argument) {
+        toast('Enter the search term or ID for this tool.');
+        return;
+      }
+      if (!requiresArgument && argument) {
+        toast('Clear the argument field for this action.');
+        return;
+      }
+      await runAction('/api/tool', { action, argument }, 'Tool started.');
+    });
     byId('previewSolveButton').addEventListener('click', () => launchSolve(true));
     byId('startSolveButton').addEventListener('click', () => launchSolve(false));
     byId('stopJobButton').addEventListener('click', () => {
@@ -1285,13 +1699,14 @@ h1 { margin: 0; font-size: clamp(27px, 3.3vw, 36px); line-height: 1.12; letter-s
     function updateSolverSelection() {
       const selected = [
         byId('targetJavascript').checked,
+        byId('targetJavascriptEnglish').checked,
         byId('targetPython').checked,
         byId('targetSprix').checked
       ].filter(Boolean).length;
       byId('selectedTargets').textContent = selected + (selected === 1 ? ' target selected' : ' targets selected');
       byId('sprixWarning').hidden = !byId('targetSprix').checked;
     }
-    ['targetJavascript', 'targetPython', 'targetSprix'].forEach(id => {
+    ['targetJavascript', 'targetJavascriptEnglish', 'targetPython', 'targetSprix'].forEach(id => {
       byId(id).addEventListener('change', updateSolverSelection);
     });
     updateSolverSelection();

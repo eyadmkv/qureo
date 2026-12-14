@@ -13,6 +13,10 @@ export function listSolvableCourses(accountCourses = [], cachedCourses = [], sup
     }
   }
 
+  if (!merged.has('javascript_en') && supportsCourse('javascript_en')) {
+    merged.set('javascript_en', { id: 'javascript_en', title: 'JavaScript English course' });
+  }
+
   return [...merged.values()].filter(course => supportsCourse(course.id));
 }
 
@@ -31,7 +35,8 @@ export function resolveCourseChoice(value, courses) {
 }
 
 export function displayCourseName(course) {
-  if (course.id === 'javascript_ar') return 'JavaScript';
+  if (course.id === 'javascript_ar') return 'JavaScript (Arabic)';
+  if (course.id === 'javascript_en') return 'JavaScript (English)';
   if (course.id === 'python_short_ar') return 'Python';
   return course.title || course.id;
 }

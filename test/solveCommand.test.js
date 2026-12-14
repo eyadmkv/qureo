@@ -27,7 +27,35 @@ test('preserves existing chapter-range and --course behavior', () => {
   });
 });
 
+test('supports solve to and solve till aliases for the selected QUREO course', () => {
+  assert.deepEqual(resolveSolveTarget('to', '10', 'javascript_en'), {
+    courseId: 'javascript_en',
+    targetChapter: '10'
+  });
+  assert.deepEqual(resolveSolveTarget('till', '12', 'javascript_ar'), {
+    courseId: 'javascript_ar',
+    targetChapter: '12'
+  });
+  assert.deepEqual(resolveSolveTarget('javascript', 'to', 'javascript_en', '14'), {
+    courseId: 'javascript_en',
+    targetChapter: '14'
+  });
+});
+
+test('supports the Python solve to and till aliases', () => {
+  assert.deepEqual(resolveSolveTarget('python', 'to', null, '9'), {
+    courseId: PYTHON_COURSE_ID,
+    targetChapter: '9'
+  });
+  assert.deepEqual(resolveSolveTarget('python', 'till', null, '11'), {
+    courseId: PYTHON_COURSE_ID,
+    targetChapter: '11'
+  });
+});
+
 test('rejects ambiguous positional arguments and conflicting course selection', () => {
-  assert.throws(() => resolveSolveTarget('3-8', 'javascript_ar'), /qureo solve python/);
+  assert.throws(() => resolveSolveTarget('3-8', 'javascript_ar'), /to <chapter>/);
   assert.throws(() => resolveSolveTarget('python', undefined, 'javascript_ar'), /different --course/);
+  assert.throws(() => resolveSolveTarget('to'), /to <chapter>/);
+  assert.throws(() => resolveSolveTarget('python', 'to'), /python to <chapter>/);
 });

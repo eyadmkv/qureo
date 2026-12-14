@@ -82,7 +82,9 @@ sprix login
 | `qstudy dashboard` | Show combined QUREO and SPRIX progress and local data |
 | `qstudy web` | Start the local browser dashboard at `http://127.0.0.1:4173` |
 | `qstudy sync` / `status` | Refresh both platforms or validate both saved sessions |
-| `qstudy solve` | Choose JavaScript, Python and/or SPRIX from an interactive checklist |
+| `qstudy solve` | Choose JavaScript Arabic/English, Python and/or SPRIX from an interactive checklist |
+| `qstudy solve to 10` / `till 10` | Solve selected QUREO courses through a chapter |
+| `qstudy solve 3-10` | Solve a selected QUREO chapter range |
 | `qstudy solve --dry-run` | Preview selected solvers without submitting answers |
 | `qstudy qureo <command>` / `qstudy sprix <command>` | Run existing service commands through the unified entry point |
 | `qureo login` / `logout` | Create or remove the QUREO session; remains available directly |
@@ -98,6 +100,8 @@ sprix login
 | `qureo answer save ...` | Save a personal answer or solution note |
 | `qureo answers sync-community` | Download the public community answer archive into ignored local data for fallback matching |
 | `qureo solve [range]` | Choose a course interactively, then run the chapter solver |
+| `qureo solve to 10` / `till 10` | Solve through a selected QUREO chapter |
+| `qureo solve --course javascript_en` | Select the QUREO English JavaScript course |
 | `qureo python solve [range]` / `qureo solve python [range]` | Solve the Python course directly, refreshing the community fallback archive automatically and using the cached copy offline |
 | `qureo dashboard` | Show local cache and progress summary |
 | `qureo status` / `doctor` | Inspect local setup and connectivity |
@@ -127,6 +131,8 @@ Account-changing actions require an explicit `--yes` confirmation. The CLI does 
 For English Financial Literacy (subject 3), run `sprix bank import-english` to install the chapter and test ID maps plus the `answers_archive_subject3.json` text-answer archive. For Arabic Financial Literacy (subject 7), run `sprix bank import-arabic` to fetch the subject-specific API ID map (`spx_api_bank.json`) and question-text archive (`answers_archive.json`) into the ignored local data directory. Exact test-question and chapter-block mappings are checked against live option IDs; the matching text archive is used when an ID mapping is missing, with confidence and ambiguity checks. Course-wide `sprix solve` handles tests in curriculum order, submits a test only after every question has a complete answer plan, and continues only after SPRIX confirms a passing result and updates the curriculum. Missing or ambiguous questions stop the test before any test answers are submitted. Completed tests are skipped. `sprix solve --dry-run` never starts a test and stops its preview at the first pending test boundary. Both upstream answer sources are third-party and unverified; their data files stay local and are not committed. The solver fails closed if a mapped option is missing or SPRIX marks it incorrect. `--answers-only` leaves tests unsubmitted.
 
 See the [SPRIX local study guide](docs/sprix.md) and the [SPRIX API CLI guide](docs/sprix-api.md). Captured lessons, sessions, exports, and personal notes stay under `data/sprix/`, which is excluded from Git.
+
+For browser-based lesson capture, install the standalone [Tampermonkey lesson exporter](userscripts/sprix-lesson-export.user.js). It downloads the visible lesson text as a UTF-8 file that can be passed to `qureo sprix capture --file`. Installation steps and the CLI capture command are documented in [`userscripts/README.md`](userscripts/README.md).
 
 ## Solver safety
 

@@ -16,15 +16,20 @@ The password prompt is hidden. The CLI sends credentials to the QUREO login serv
 
 ## Choose a course and solve chapters
 
-Run \`qureo solve\` to choose JavaScript or Python from an interactive list. You can bypass the menu with \`--course\`:
+Run \`qureo solve\` to choose a course from an interactive list. JavaScript Arabic and English are separate course IDs. You can bypass the menu with \`--course\`:
 
 \`\`\`powershell
 qureo solve
 qureo solve --course python_short_ar --dry-run
 qureo solve --course javascript_ar
+qureo solve --course javascript_en --dry-run
+qureo solve to 10 --course javascript_en
+qureo solve till 10 --course javascript_ar
+qureo solve 3-10 --course javascript_ar
+qureo python solve to 10
 \`\`\`
 
-The solver reads the matching local file under \`answers/\`. Python choice and code-description questions are supported. See the [solver guide](solver.md) for Python assessment prerequisites and answer-bank coverage.
+The solver reads the matching local file under \`answers/\`. The repository includes an empty \`answers/javascript_en.json\` template because no permissioned English QUREO answer bank is bundled. Populate it with verified English course question IDs and answers before solving; Arabic question IDs are not reused for English. Missing or ambiguous answers stop the run before assessment submission. Python choice and code-description questions are supported. See the [solver guide](solver.md) for Python assessment prerequisites and answer-bank coverage.
 
 ## Sync and inspect progress
 

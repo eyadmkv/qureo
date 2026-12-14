@@ -7,6 +7,7 @@ import { getStats, listApiCourses, listApiChapters } from './db.js';
 import { DATA_DIR, SESSION_PATH } from './paths.js';
 import { QureoHttpClient } from './http.js';
 import { SprixHttpClient } from './sprixHttp.js';
+import { captureSprixLesson, gradeSprixPracticeAnswer, listSprixKeyCandidates, listSprixPracticeQuestions, saveSprixReferenceKey } from './sprix.js';
 
 const SOURCE_DIR = path.dirname(fileURLToPath(import.meta.url));
 const PROJECT_DIR = path.dirname(SOURCE_DIR);
@@ -17,10 +18,55 @@ const SPRIX_CURRICULUM_PATH = path.join(SPRIX_DIR, 'curriculum.json');
 const SPRIX_STUDY_PATH = path.join(SPRIX_DIR, 'study.json');
 const HISTORY_PATH = path.join(DATA_DIR, 'command-history.json');
 const CHECKPOINT_PATH = path.join(DATA_DIR, 'solve-checkpoint.json');
-const MAX_BODY_BYTES = 16 * 1024;
+const MAX_BODY_BYTES = 2 * 1024 * 1024;
 const MAX_LOG_LINES = 600;
 const MAX_LOG_CHARS = 90000;
-const SOLVE_TARGETS = new Set(['javascript', 'python', 'sprix']);
+const SOLVE_TARGETS = new Set(['javascript', 'javascript_en', 'python', 'sprix']);
+const TOOL_ACTIONS = Object.freeze({
+  'qureo-verify-preview': { service: 'qureo', label: 'QUREO verification preview', args: ['verify', '--dry-run'] },
+  'qureo-courses': { service: 'qureo', label: 'QUREO courses', args: ['courses'] },
+  'qureo-me': { service: 'qureo', label: 'QUREO account profile', args: ['me'] },
+  'qureo-check': { service: 'qureo', label: 'QUREO session check', args: ['check'] },
+  'qureo-public-guide-sync': { service: 'qureo', label: 'QUREO public guide sync', args: ['answers', 'sync'] },
+  'qureo-python-guide-sync': { service: 'qureo', label: 'QUREO Python guide sync', args: ['answers', 'sync-python'] },
+  'qureo-python-guide-search': { service: 'qureo', label: 'QUREO Python guide search', args: ['answers', 'search-python'], requiresArgument: true },
+  'qureo-result': { service: 'qureo', label: 'QUREO chapter result', args: ['result'], requiresArgument: true },
+  'qureo-history': { service: 'qureo', label: 'QUREO command history', args: ['history'] },
+  'qureo-answer-list': { service: 'qureo', label: 'Saved QUREO answers', args: ['answers', 'list'] },
+  'qureo-status': { service: 'qureo', label: 'QUREO local status', args: ['status'] },
+  'qureo-doctor': { service: 'qureo', label: 'QUREO setup diagnostics', args: ['doctor'] },
+  'qureo-config-show': { service: 'qureo', label: 'QUREO configuration', args: ['config', 'show'] },
+  'qureo-exercises': { service: 'qureo', label: 'QUREO exercises', args: ['exercises'] },
+  'qureo-export': { service: 'qureo', label: 'QUREO export', args: ['export'] },
+  'qureo-progress': { service: 'qureo', label: 'QUREO progress', args: ['progress'] },
+  'qureo-stats': { service: 'qureo', label: 'QUREO statistics', args: ['stats'] },
+  'qureo-database-check': { service: 'qureo', label: 'QUREO database integrity', args: ['database', '--check'] },
+  'qureo-community-sync': { service: 'qureo', label: 'Community answer sync', args: ['answers', 'sync-community'] },
+  'qureo-search': { service: 'qureo', label: 'QUREO search', args: ['search'], requiresArgument: true },
+  'qureo-chapter': { service: 'qureo', label: 'QUREO chapter details', args: ['chapter'], requiresArgument: true },
+  'qureo-lessons': { service: 'qureo', label: 'QUREO lesson list', args: ['lessons'], requiresArgument: true },
+  'qureo-questions': { service: 'qureo', label: 'QUREO chapter questions', args: ['questions'], requiresArgument: true },
+  'sprix-curriculum': { service: 'sprix', label: 'SPRIX curriculum', args: ['curriculum'] },
+  'sprix-sync': { service: 'sprix', label: 'SPRIX curriculum sync', args: ['sync'] },
+  'sprix-catalog': { service: 'sprix', label: 'SPRIX course catalog', args: ['catalog'] },
+  'sprix-status': { service: 'sprix', label: 'SPRIX local study status', args: ['status'] },
+  'sprix-session-status': { service: 'sprix', label: 'SPRIX session status', args: ['session', 'status'] },
+  'sprix-clipboard': { service: 'sprix', label: 'SPRIX clipboard inspection', args: ['clipboard'] },
+  'sprix-lessons': { service: 'sprix', label: 'SPRIX captured lessons', args: ['lessons'] },
+  'sprix-lesson': { service: 'sprix', label: 'SPRIX captured lesson', args: ['lesson'], requiresArgument: true },
+  'sprix-questions': { service: 'sprix', label: 'SPRIX captured questions', args: ['questions'] },
+  'sprix-question': { service: 'sprix', label: 'SPRIX captured question', args: ['question'], requiresArgument: true },
+  'sprix-export': { service: 'sprix', label: 'SPRIX local export', args: ['export'] },
+  'sprix-chapter': { service: 'sprix', label: 'SPRIX chapter details', args: ['chapter'], requiresArgument: true },
+  'sprix-review-items': { service: 'sprix', label: 'SPRIX review items', args: ['review', 'items'], requiresArgument: true },
+  'sprix-progress': { service: 'sprix', label: 'SPRIX progress', args: ['progress'] },
+  'sprix-bank-status': { service: 'sprix', label: 'SPRIX answer-bank status', args: ['bank', 'status'] },
+  'sprix-bank-import-english': { service: 'sprix', label: 'SPRIX English bank import', args: ['bank', 'import-english'] },
+  'sprix-bank-import-arabic': { service: 'sprix', label: 'SPRIX Arabic bank import', args: ['bank', 'import-arabic'] },
+  'sprix-bank-harvest': { service: 'sprix', label: 'SPRIX question harvest', args: ['bank', 'harvest'] },
+  'sprix-bank-build': { service: 'sprix', label: 'SPRIX answer-bank build', args: ['bank', 'build'] },
+  'sprix-search': { service: 'sprix', label: 'SPRIX local search', args: ['search'], requiresArgument: true }
+});
 
 let currentJob = null;
 let jobSequence = 0;
@@ -127,6 +173,14 @@ export function buildDashboardSnapshot() {
         progress: sprix
       }
     },
+    answerBanks: Object.fromEntries(['javascript_ar', 'javascript_en', 'python_short_ar'].map(courseId => {
+      const file = path.join(DATA_DIR, 'answers', courseId + '.json');
+      const bank = readJson(file);
+      return [courseId, {
+        installed: fs.existsSync(file),
+        answerCount: bank?.answers && typeof bank.answers === 'object' ? Object.keys(bank.answers).length : 0
+      }];
+    })),
     localData: {
       cachedQuestions: stats.apiQuestions,
       savedAnswers: stats.customAnswers,
@@ -485,12 +539,13 @@ function runChild(job, service, args, label) {
 }
 
 function taskArgs(target, options) {
-  const args = target === 'javascript'
-    ? ['solve', '--course', 'javascript_ar']
+  const args = target === 'javascript' || target === 'javascript_en'
+    ? ['solve', '--course', target === 'javascript_en' ? 'javascript_en' : 'javascript_ar']
     : target === 'python'
       ? ['python', 'solve']
       : ['solve'];
 
+  if (options.targetChapter && target !== 'sprix') args.push(options.targetChapter);
   if (options.dryRun) args.push('--dry-run');
   else if (target === 'sprix') args.push('--yes');
 
@@ -508,7 +563,7 @@ function startSolve({ targets, options }) {
   const job = createJob(dryRun ? 'dry-run' : 'solve', { cancellable: true, details });
 
   startJob(job, async () => {
-    const qureoTargets = targets.filter(target => target === 'javascript' || target === 'python');
+    const qureoTargets = targets.filter(target => target === 'javascript' || target === 'javascript_en' || target === 'python');
     const sprixTarget = targets.includes('sprix') ? 'sprix' : null;
 
     const workers = [];
@@ -516,7 +571,12 @@ function startSolve({ targets, options }) {
       workers.push(runChild(job, 'sprix', taskArgs('sprix', options), 'SPRIX'));
     }
     for (const target of qureoTargets) {
-      const code = await runChild(job, 'qureo', taskArgs(target, options), target === 'javascript' ? 'QUREO JavaScript' : 'QUREO Python');
+      const label = target === 'javascript'
+        ? 'QUREO JavaScript (Arabic)'
+        : target === 'javascript_en'
+          ? 'QUREO JavaScript (English)'
+          : 'QUREO Python';
+      const code = await runChild(job, 'qureo', taskArgs(target, options), label);
       if (code !== 0 && !job.stopRequested) {
         appendLog(job, 'A QUREO worker failed. The next selected QUREO course will still be attempted.', 'warning');
       }
@@ -528,6 +588,88 @@ function startSolve({ targets, options }) {
       const error = new Error(failures + ' solver task(s) failed. See the run log.');
       error.statusCode = 500;
       throw error;
+    }
+  });
+  return job;
+}
+
+function startSaveAnswer({ questionKey, question, answerType, answerText, explanation, source }) {
+  const key = String(questionKey || '').trim();
+  const prompt = String(question || '').trim();
+  const type = String(answerType || '').trim();
+  const answer = String(answerText || '');
+  const note = String(explanation || '');
+  const sourceUrl = String(source || '').trim();
+
+  if (!key && !prompt) {
+    const error = new Error('Enter a QUREO question ID or its prompt.');
+    error.statusCode = 400;
+    throw error;
+  }
+  if (key.length > 128 || prompt.length > 2000 || !['code', 'text', 'choice'].includes(type) ||
+      !answer.trim() || answer.length > 6000 || note.length > 2000 || sourceUrl.length > 1024 ||
+      [key, prompt, answer, note, sourceUrl].some(value => value.includes('\0'))) {
+    const error = new Error('Check the answer type and field lengths. Answers are limited to 6,000 characters.');
+    error.statusCode = 400;
+    throw error;
+  }
+  if (sourceUrl) {
+    let parsed;
+    try { parsed = new URL(sourceUrl); } catch {
+      const error = new Error('Source must be a valid HTTP or HTTPS URL.');
+      error.statusCode = 400;
+      throw error;
+    }
+    if (!['http:', 'https:'].includes(parsed.protocol)) {
+      const error = new Error('Source must be a valid HTTP or HTTPS URL.');
+      error.statusCode = 400;
+      throw error;
+    }
+  }
+
+  const args = ['answer', 'save', '--answer=' + answer, '--type=' + type];
+  if (key) args.push('--question-key=' + key);
+  if (prompt) args.push('--question=' + prompt);
+  if (note) args.push('--explanation=' + note);
+  if (sourceUrl) args.push('--source=' + sourceUrl);
+
+  const job = createJob('answer-save', { details: key || prompt.slice(0, 80) });
+  startJob(job, async () => {
+    const code = await runChild(job, 'qureo', args, 'Save QUREO answer');
+    if (code !== 0) throw new Error('Could not save the answer. See the operation log.');
+  });
+  return job;
+}
+
+function startToolCommand({ action, argument = '' }) {
+  const tool = TOOL_ACTIONS[action];
+  if (!tool) {
+    const error = new Error('Choose a supported tool action.');
+    error.statusCode = 400;
+    throw error;
+  }
+  const value = String(argument || '').trim();
+  if (tool.requiresArgument && !value) {
+    const error = new Error('This tool requires a search term, chapter ID, or question ID.');
+    error.statusCode = 400;
+    throw error;
+  }
+  if (!tool.requiresArgument && value) {
+    const error = new Error('This tool does not accept an additional argument.');
+    error.statusCode = 400;
+    throw error;
+  }
+  if (value.length > 256 || value.startsWith('-') || /[\u0000-\u001f\u007f]/u.test(value)) {
+    const error = new Error('Tool arguments must be plain text up to 256 characters.');
+    error.statusCode = 400;
+    throw error;
+  }
+
+  const job = createJob('tool', { cancellable: true, details: tool.label });
+  startJob(job, async () => {
+    const code = await runChild(job, tool.service, [...tool.args, ...(value ? [value] : [])], tool.label);
+    if (code !== 0 && !job.stopRequested) {
+      throw new Error(tool.label + ' failed. See the operation log.');
     }
   });
   return job;
@@ -666,13 +808,25 @@ async function handleRequest(request, response, html) {
     return;
   }
 
+  if (request.method === 'GET' && pathname === '/api/sprix-practice') {
+    try {
+      sendJson(response, 200, {
+        questions: listSprixPracticeQuestions(),
+        keyCandidates: listSprixKeyCandidates()
+      });
+    } catch (error) {
+      sendJson(response, 500, { error: 'Could not load local SPRIX practice questions.', detail: error.message });
+    }
+    return;
+  }
+
   if (request.method === 'GET' && pathname === '/api/job') {
     sendJson(response, 200, { job: publicJob() });
     return;
   }
 
   if (request.method === 'POST' && pathname.startsWith('/api/')) {
-    if (!['/api/login', '/api/logout', '/api/sync', '/api/validate', '/api/solve', '/api/stop'].includes(pathname)) {
+    if (!['/api/login', '/api/logout', '/api/sync', '/api/validate', '/api/solve', '/api/tool', '/api/answer', '/api/sprix-practice', '/api/sprix-key', '/api/sprix-capture', '/api/stop'].includes(pathname)) {
       sendJson(response, 405, { error: 'Method not allowed.' });
       return;
     }
@@ -746,6 +900,29 @@ async function handleRequest(request, response, html) {
           throw error;
         }
 
+        const targetChapter = String(body.targetChapter || '').trim();
+        if (targetChapter && !/^\d+(?:\s*-\s*\d+)?$/u.test(targetChapter)) {
+          const error = new Error('Chapter target must be a positive chapter number or range, for example 10 or 3-10.');
+          error.statusCode = 400;
+          throw error;
+        }
+        const rangeParts = targetChapter.split('-').map(value => Number(value.trim()));
+        if (rangeParts.length === 2 && rangeParts[0] > rangeParts[1]) {
+          const error = new Error('Chapter range must be in ascending order.');
+          error.statusCode = 400;
+          throw error;
+        }
+        if (targetChapter && !targets.some(target => target !== 'sprix')) {
+          const error = new Error('A chapter target can only be used with a QUREO course.');
+          error.statusCode = 400;
+          throw error;
+        }
+        if (targetChapter && body.single) {
+          const error = new Error('Choose either a chapter target or first unfinished chapter only.');
+          error.statusCode = 400;
+          throw error;
+        }
+
         const maxChapters = body.maxChapters === '' || body.maxChapters === null || body.maxChapters === undefined
           ? null
           : Number(body.maxChapters);
@@ -771,6 +948,7 @@ async function handleRequest(request, response, html) {
         const options = {
           dryRun,
           single: Boolean(body.single),
+          targetChapter: targetChapter || null,
           maxChapters,
           pauseBetweenChapters,
           pauseBetweenQuestions,
@@ -778,6 +956,91 @@ async function handleRequest(request, response, html) {
         };
         const job = startSolve({ targets, options });
         sendJson(response, 202, { job: publicJob(job) });
+        return;
+      }
+
+      if (pathname === '/api/tool') {
+        const action = String(body.action || '');
+        const argument = String(body.argument || '');
+        const job = startToolCommand({ action, argument });
+        sendJson(response, 202, { job: publicJob(job) });
+        return;
+      }
+
+      if (pathname === '/api/answer') {
+        const job = startSaveAnswer({
+          questionKey: body.questionKey,
+          question: body.question,
+          answerType: body.answerType,
+          answerText: body.answerText,
+          explanation: body.explanation,
+          source: body.source
+        });
+        sendJson(response, 202, { job: publicJob(job) });
+        return;
+      }
+
+      if (pathname === '/api/sprix-practice') {
+        try {
+          const result = gradeSprixPracticeAnswer(body.questionId, body.option);
+          sendJson(response, 200, result);
+        } catch (error) {
+          error.statusCode = 400;
+          throw error;
+        }
+        return;
+      }
+
+      if (pathname === '/api/sprix-capture') {
+        if (isJobActive(currentJob)) {
+          const error = new Error('Wait for the current operation to finish before saving a SPRIX lesson.');
+          error.statusCode = 409;
+          throw error;
+        }
+        const title = String(body.title || '').trim();
+        const unit = String(body.unit || '').trim();
+        const rawText = String(body.rawText || '');
+        if (!title || title.length > 256 || unit.length > 256 || rawText.length > 200000) {
+          const error = new Error('Enter a lesson title and unit under 256 characters, with lesson text under 200,000 characters.');
+          error.statusCode = 400;
+          throw error;
+        }
+        try {
+          const result = captureSprixLesson({
+            title,
+            unit,
+            rawText,
+            source: 'dashboard'
+          });
+          sendJson(response, 201, {
+            capture: {
+              id: result.capture.id,
+              title: result.capture.title,
+              unit: result.capture.unit,
+              characterCount: result.capture.character_count,
+              questionCount: result.questions.length
+            }
+          });
+        } catch (error) {
+          error.statusCode = 400;
+          throw error;
+        }
+        return;
+      }
+
+      if (pathname === '/api/sprix-key') {
+        if (isJobActive(currentJob)) {
+          const error = new Error('Wait for the current operation to finish before changing local SPRIX reference keys.');
+          error.statusCode = 409;
+          throw error;
+        }
+        try {
+          const result = saveSprixReferenceKey(body.questionId, body.option, body.explanation);
+          sendJson(response, 200, result);
+        } catch (error) {
+          error.statusCode = 400;
+          throw error;
+        }
         return;
       }
 
