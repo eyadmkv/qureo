@@ -24,14 +24,14 @@ function asArray(value) {
 }
 
 export function isCompleted(progress, chapter = null) {
-  const explicitlyCompleted = Boolean(
-    progress?.completed_at || progress?.is_completed === true || progress?.completed === true
-  );
+  const explicitlyCompleted = progress?.completed_at != null && progress.completed_at !== '' ||
+    progress?.is_completed === true || progress?.is_completed === 1 ||
+    progress?.completed === true || progress?.completed === 1;
   const questionCount = Number(chapter?.question_count ?? progress?.question_count ?? 0);
   const bestCorrectCount = Number(progress?.best_correct_count ?? 0);
-  return explicitlyCompleted ||
+  return Boolean(explicitlyCompleted ||
     (Number.isInteger(questionCount) && questionCount > 0 &&
-      Number.isFinite(bestCorrectCount) && bestCorrectCount >= questionCount);
+      Number.isFinite(bestCorrectCount) && bestCorrectCount >= questionCount));
 }
 
 function loadAnswers(courseId) {
